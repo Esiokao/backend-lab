@@ -1,8 +1,8 @@
 import os
 import time
 
+import httpx
 import pytest
-import requests
 
 # 通知管線深探針（staging 部署後自動驗證）：
 #   admin 發一則定向通知 → 輪詢 unread-count 直到 +1。
@@ -27,10 +27,9 @@ BASE = os.environ.get("DEPLOY_BASE_URL", "")
 PROBE_TITLE_PREFIX = "[deploy-probe]"
 
 
-def _session() -> requests.Session:
+def _session() -> httpx.Client:
     """登入探針 admin，回傳帶 cookie 的 session。"""
-    s = requests.Session()
-    s.verify = False
+    s = httpx.Client(verify=False, follow_redirects=True)
     r = s.post(
         f"{BASE}/api/login",
         json={
@@ -45,7 +44,7 @@ def _session() -> requests.Session:
     return s
 
 
-def _unread(s: requests.Session) -> int:
+def _unread(s: httpx.Client) -> int:
     r = s.get(f"{BASE}/api/notifications/unread-count", timeout=10)
     assert r.status_code == 200, f"unread-count failed: {r.status_code}"
     return int(r.json().get("unread_count", 0))

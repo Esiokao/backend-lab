@@ -1,7 +1,7 @@
 import os
 
+import httpx
 import pytest
-import requests
 
 # 部署後的 smoke test：需要 CD workflow 注入的 DEPLOY_BASE_URL。
 # 本機沒有這個變數 → 自動跳過（黃色），不再出現 KeyError 紅字；
@@ -16,7 +16,7 @@ pytestmark = pytest.mark.skipif(
 def test_health():
     base_url = os.environ["DEPLOY_BASE_URL"]
 
-    response = requests.get(
+    response = httpx.get(
         f"{base_url}/health",
         verify=False,
         timeout=10,
@@ -30,7 +30,7 @@ def test_health():
 def test_ready():
     base_url = os.environ["DEPLOY_BASE_URL"]
 
-    response = requests.get(
+    response = httpx.get(
         f"{base_url}/ready",
         verify=False,
         timeout=10,
@@ -45,7 +45,7 @@ def test_home_serves_html():
     """首頁應由 frontend image 服務出 HTML（edge nginx → frontend）。"""
     base_url = os.environ["DEPLOY_BASE_URL"]
 
-    response = requests.get(
+    response = httpx.get(
         base_url,
         verify=False,
         timeout=10,
@@ -65,7 +65,7 @@ def test_login_reaches_redis():
     """
     base_url = os.environ["DEPLOY_BASE_URL"]
 
-    response = requests.post(
+    response = httpx.post(
         f"{base_url}/api/login",
         json={"email": "smoke-probe@example.com", "password": "wrong-password-123"},
         verify=False,

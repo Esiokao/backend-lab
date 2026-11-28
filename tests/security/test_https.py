@@ -1,13 +1,13 @@
-import requests
+import httpx
 
 BASE_URL = "http://localhost"
 
 
 def test_http_redirects_to_https():
     """Verify HTTP requests are redirected to HTTPS."""
-    response = requests.get(
+    response = httpx.get(
         BASE_URL,
-        allow_redirects=False,
+        follow_redirects=False,
         timeout=5,
     )
 

@@ -1,11 +1,11 @@
-import requests
+import httpx
 
 BASE_URL = "https://localhost"
 
 
 def test_security_headers():
     """Verify security headers returned by Nginx."""
-    response = requests.get(
+    response = httpx.get(
         BASE_URL,
         verify=False,
         timeout=5,
