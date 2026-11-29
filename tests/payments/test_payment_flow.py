@@ -228,3 +228,44 @@ def test_expired_intent_rejected(
 
     provider = auth_client.post("/mock-provider/pay", json={"token": expired})
     assert provider.status_code == 400
+
+
+def test_provider_decline_keeps_order_retryable(
+    test_db, create_test_user, test_user_data, session_auth_client
+):
+    """sandbox 失敗觸發器（simulate=decline）：付款被拒 → intent 維持
+    pending、訂單停 unpaid → 同一 intent 重試成功 → paid。
+
+    這條測試把「付款失敗 → 重試成功」的真實金流旅程釘進契約：
+    provider 拒絕發生在 intent 狀態變更「之前」，所以失敗不留痕、可重試。
+    """
+    auth_client, order_id, _product = _signup_and_create_order(
+        test_db, create_test_user, test_user_data, session_auth_client
+    )
+
+    intent = auth_client.post(f"/orders/{order_id}/payment-intent")
+    assert intent.status_code == 200
+    token = intent.json()["token"]
+
+    # 模擬供應商拒絕付款（對應 Stripe 測試卡的 declined 模式）
+    declined = auth_client.post(
+        "/mock-provider/pay", json={"token": token, "simulate": "decline"}
+    )
+    assert declined.status_code == 402
+    assert declined.json()["detail"] == "Payment declined by provider"
+
+    # 訂單必須停在 unpaid；intent 維持 pending（可重試）
+    order = auth_client.get(f"/orders/{order_id}").json()
+    assert order["status"] == "unpaid"
+    intent_row = test_db.scalar(select(PaymentIntent))
+    test_db.refresh(intent_row)
+    assert intent_row.status == "pending"
+
+    # 重試：同一 token（未過期、未消耗）走正常收款 → 成功 → paid
+    retry = auth_client.post("/mock-provider/pay", json={"token": token})
+    assert retry.status_code == 200
+    receipt = retry.json()["receipt"]
+
+    pay = auth_client.post(f"/orders/{order_id}/pay", json={"receipt": receipt})
+    assert pay.status_code == 200
+    assert pay.json()["order"]["status"] == "paid"

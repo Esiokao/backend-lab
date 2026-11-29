@@ -119,11 +119,20 @@ def create_payment_intent(
     }
 
 
-@router.post("/mock-provider/pay", response_model=MockProviderReceipt)
+@router.post(
+    "/mock-provider/pay",
+    response_model=MockProviderReceipt,
+    responses={
+        **INVALID_STATE,
+        402: {"description": "Payment declined by provider (sandbox simulate=decline)"},
+    },
+)
 def mock_provider_pay(data: MockProviderPay, session: DbSession):
     """模擬金流供應商：驗 token（簽章/時效）→ 收錢 → 簽發收據。
 
     不要求我們的 session——供應商是外部系統，token 本身就是它的憑證。
+    simulate="decline" 模擬真實供應商的付款被拒（sandbox 失敗觸發器，
+    對應 Stripe 測試卡號模式）：intent 維持 pending，使用者可重試。
     """
     payload = verify_intent_token(data.token)
 
@@ -141,6 +150,11 @@ def mock_provider_pay(data: MockProviderPay, session: DbSession):
 
     if intent.expires_at < datetime.now(timezone.utc):
         raise HTTPException(status_code=400, detail="Payment intent expired")
+
+    # Sandbox 失敗觸發器：在動 intent 狀態「之前」拒絕——
+    # intent 維持 pending，訂單停 unpaid，使用者可立即重試。
+    if data.simulate == "decline":
+        raise HTTPException(status_code=402, detail="Payment declined by provider")
 
     # 供應商「收到錢」：intent 標記 completed（此時還沒動訂單——收據未兌換）。
     intent.status = "completed"
