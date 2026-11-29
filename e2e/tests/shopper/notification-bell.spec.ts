@@ -8,6 +8,9 @@ test.describe('Notification bell journey', () => {
     freshShopperPage,
     browser
   }) => {
+    // 平行負載下 admin 操作與通知管線（dispatcher 2 分鐘級延遲）都會慢——
+    // 測試層級 timeout 加大到 180s 容納 dispatcher 落後。
+    test.setTimeout(180_000)
     const getBadgeCount = async (page: Page) => {
       const bell = page.getByRole('button', { name: 'Notifications' })
       const badge = bell.locator('.bell-badge')
@@ -49,10 +52,18 @@ test.describe('Notification bell journey', () => {
     await expect(adminRow.locator('.status-badge')).toHaveText('cancelled')
 
     // positive assertion
+    // 兩個已知延遲來源：SSE 事件經 Vite dev proxy 傳輸延遲不可靠 +
+    // 平行負載下 dispatcher 可落後分鐘級（實測 outbox 事件 2 分鐘後才派發）。
+    // 對策：長窗口 + 每 15 秒 reload 強制 refreshUnread——通知一落地就過。
+    let lastReload = Date.now()
     await expect(async () => {
+      if (Date.now() - lastReload > 15_000) {
+        lastReload = Date.now()
+        await freshShopperPage.reload()
+      }
       const newBadgeCount = await getBadgeCount(freshShopperPage)
       expect(newBadgeCount).toBeGreaterThan(previousBadgeCount)
-    }).toPass({ timeout: 20_000 })
+    }).toPass({ timeout: 150_000 })
     // close admin context
     await adminContext.close()
   })

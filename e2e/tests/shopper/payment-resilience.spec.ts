@@ -61,4 +61,32 @@ test.describe('Payment Resilience journey', () => {
     const orderStatus = await orderRes.json().then((body) => body['status'])
     expect(orderStatus).toBe('cancelled')
   })
+
+  test('provider decline: order stays unpaid then retry succeeds', async ({
+    shopperApi
+  }) => {
+    const order = await createOrder(shopperApi)
+    const intent = await shopperApi.post(
+      `/api/orders/${order.id}/payment-intent`
+    )
+    const token = (await intent.json()).token
+
+    const declined = await shopperApi.post('/api/mock-provider/pay', {
+      data: { token, simulate: 'decline' }
+    })
+    expect(declined.status()).toBe(402)
+
+    const orderRes = await shopperApi.get(`/api/orders/${order.id}`)
+    expect((await orderRes.json()).status).toBe('unpaid')
+
+    const retry = await shopperApi.post('/api/mock-provider/pay', {
+      data: { token }
+    })
+    expect(retry.status()).toBe(200)
+    const receipt = (await retry.json()).receipt
+    const pay = await shopperApi.post(`/api/orders/${order.id}/pay`, {
+      data: { receipt }
+    })
+    expect((await pay.json()).order.status).toBe('paid')
+  })
 })
