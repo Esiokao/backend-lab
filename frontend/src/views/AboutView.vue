@@ -31,10 +31,12 @@ const infra = [
 ];
 
 const testing = [
-  ["Backend", "pytest integration (220+ cases)"],
-  ["E2E", "Playwright journeys (shopper + admin)"],
-  ["Load", "k6 (in progress)"],
-  ["Post-deploy", "smoke tests against production"],
+  ["Backend", "pytest — 325 tests (unit · integration · concurrency race · migration drift)"],
+  ["Contract", "OpenAPI response gates + Schemathesis fuzzing (24 real 500s found, fixed at the parameter layer)"],
+  ["E2E", "Playwright — 32 journeys (guest / shopper / admin)"],
+  ["Resilience", "network failover · concurrent stock race · payment decline & retry"],
+  ["Post-deploy", "5-probe smoke on staging & production (health → Redis → DB queries)"],
+  ["Load", "Locust (planned)"],
 ];
 
 const auth = [
