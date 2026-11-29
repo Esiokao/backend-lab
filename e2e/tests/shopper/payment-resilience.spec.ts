@@ -44,19 +44,16 @@ test.describe('Payment Resilience journey', () => {
     expect(orderStatus).toBe('unpaid')
   })
 
-  test('Exercise 3: cancelled order cannot be paid', async ({ shopperApi }) => {
+  test('payment intent for a cancelled order is rejected and order stays cancelled', async ({
+    shopperApi
+  }) => {
     // 1. 造資料：建立訂單並取消
     const order = await createOrder(shopperApi)
     const cancelRes = await shopperApi.post(`/api/orders/${order.id}/cancel`)
     expect(cancelRes.status()).toBe(200)
 
     // Step A: 嘗試對已取消訂單打 POST /api/orders/${order.id}/payment-intent
-    const res = await shopperApi.post(
-      `/api/orders/${order.id}/payment-intent`,
-      {
-        data: { receipt: 'any-receipt' }
-      }
-    )
+    const res = await shopperApi.post(`/api/orders/${order.id}/payment-intent`)
     // Step B: 斷言回傳 400 或 409（不能為已取消訂單產生付款意圖）
     expect([400, 409]).toContain(res.status())
     // Step C: 查詢 GET /api/orders/${order.id}，斷言訂單狀態仍是 'cancelled'
