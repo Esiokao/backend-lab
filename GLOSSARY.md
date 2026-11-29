@@ -69,6 +69,6 @@ unpaid ──付款──→ paid ──fulfillment──→ processing ──fu
 | Nonce | 單次使用的隨機值，DB（payment_intents.used_at）記錄已用 | 收據重放 |
 
 實作：`app/core/payment.py`（HMAC）+ `app/routers/payments.py`（intent/provider）
-+ `orders.py` 的 `settle_receipt`（驗章）。測試：`tests/payments/`（八個情境）。
++ `orders.py` 的 `settle_receipt`（驗章）。測試：`tests/payments/`（九個情境）。
 接入真實金流時：mock-provider 換成 Stripe 頁面/SDK，pay 端點改驗供應商
 webhook 簽章——三步骨架不變。

@@ -26,7 +26,6 @@ from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 
 from fastapi.testclient import TestClient
-from sqlalchemy import text
 
 from app.core.security import hash_password
 from app.database import SessionLocal
@@ -38,12 +37,6 @@ def _arrange_contested_product() -> int:
     """stock=1 的爭奪標的。名字帶 uuid——不撞其他測試/殘留資料。"""
     session = SessionLocal()
     try:
-        print(
-            "ARRANGE DB:",
-            session.execute(
-                text("SELECT current_database(), inet_server_port()")
-            ).first(),
-        )
         product = Product(
             name=f"Race Widget {uuid.uuid4().hex[:8]}",
             price=Decimal("9.99"),
@@ -64,12 +57,6 @@ def _arrange_buyer(email: str) -> None:
     """真提交的買家帳號——test_db 的 rollback 交易對 race threads 不可見。"""
     session = SessionLocal()
     try:
-        print(
-            "BUYER DB:",
-            session.execute(
-                text("SELECT current_database(), inet_server_port()")
-            ).first(),
-        )
         session.add(
             User(
                 name="Race Buyer",
@@ -86,19 +73,6 @@ def _arrange_buyer(email: str) -> None:
 def _login(email: str) -> TestClient:
     client = TestClient(app)
     response = client.post("/login", json={"email": email, "password": "testpassword"})
-    if response.status_code != 200:
-        # 失敗現場偵察：同一 thread 內用「請求同一條路徑」的 session 查 user
-        from app.database import engine as _eng
-        from app.database import get_db as _gdb
-
-        probe = next(_gdb())
-        found = probe.query(User).filter(User.email == email).first()
-        print(
-            f"DEBUG login 401 for {email}: user visible={bool(found)} port={probe.execute(text('SELECT inet_server_port()')).first()} "
-            f"engine={str(_eng.url).split('@')[-1]} "
-            f"resp={response.text[:80]}"
-        )
-        probe.close()
     assert response.status_code == 200, response.text
     return client
 
@@ -126,22 +100,6 @@ def test_two_buyers_race_for_last_unit():
     emails = [f"race-buyer-{uuid.uuid4().hex[:8]}@test.com" for _ in range(2)]
     for email in emails:
         _arrange_buyer(email)
-
-    import os
-
-    from app.database import engine as _app_engine
-    from app.database import get_db as _app_get_db
-
-    print("PROBE app engine:", str(_app_engine.url))
-    probe_session = next(_app_get_db())
-    for email in emails:
-        visible = probe_session.query(User).filter(User.email == email).first()
-        print(f"PROBE {email} visible to app session:", bool(visible))
-    probe_session.close()
-    print(
-        "PROBE tests/database engine:",
-        os.getenv("TEST_DATABASE_URL", "?").split("@")[-1],
-    )
     order_ids: list[int] = []
     try:
         barrier = threading.Barrier(2, timeout=10)

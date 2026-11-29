@@ -15,7 +15,21 @@ import { PASSWORD, uniqueEmail, provisionShopper } from '../tests/helpers'
 export const test = base.extend<{
   shopperApi: APIRequestContext
   freshShopperPage: Page
+  adminApi: APIRequestContext
 }>({
+  // adminApi：掛 admin storageState 的 API client——造資料/重置狀態用
+  // （如 race test 每輪把 Race Widget 庫存重置回 1），不污染 shopper 身份。
+  adminApi: async ({ baseURL }, use) => {
+    const client = await request.newContext({
+      baseURL: baseURL ?? 'http://localhost:5173',
+      storageState: '.auth/admin.json'
+    })
+
+    await use(client)
+
+    await client.dispose()
+  },
+
   shopperApi: async ({ baseURL }, use) => {
     // ⚠️ 這裡的 request 是「工廠」（APIRequest），不是測試簽名裡的 fixture（成品）。
     // 工廠造的 client 不繼承 config 的 baseURL，所以自己接（fixture 有帶）。
