@@ -18,11 +18,10 @@ from dataclasses import dataclass
 
 from fastapi.routing import APIRoute
 
+from app.core.openapi_responses import ADMIN_DEP_NAME as ADMIN_DEP
+from app.core.openapi_responses import AUTH_DEP_NAME as AUTH_DEP
+from app.core.openapi_responses import RATE_LIMIT_DEP_NAME as RATE_LIMIT_DEP
 from app.main import app
-
-AUTH_DEP = "get_current_user"
-ADMIN_DEP = "require_admin"
-RATE_LIMIT_DEP = "rate_limit_check"
 
 
 @dataclass

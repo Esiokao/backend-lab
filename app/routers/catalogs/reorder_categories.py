@@ -8,7 +8,7 @@ from app.database import DbSession
 from app.models import Category
 from app.schemas.Category import CategoryReorderRequest
 
-router = SizeLimitedAPIRouter(prefix="/categories", responses={**AUTH})
+router = SizeLimitedAPIRouter(prefix="/categories", responses=AUTH)
 
 
 @router.put("/reorder", response_model=list[int])

@@ -6,7 +6,7 @@ from app.core.request_size import SizeLimitedAPIRouter
 from app.database import DbSession
 from app.models import NotificationBroadcast
 
-router = SizeLimitedAPIRouter(prefix="/notifications", responses={**UNAUTHORIZED})
+router = SizeLimitedAPIRouter(prefix="/notifications", responses=UNAUTHORIZED)
 
 
 @router.post("/broadcasts/read-all")

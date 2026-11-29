@@ -12,6 +12,8 @@ from app.core.dependencies import (
 from app.core.enums import OrderStatus
 from app.core.events import EventType
 from app.core.openapi_responses import (
+    AUTH,
+    CONFLICT,
     FORBIDDEN,
     INVALID_STATE,
     NOT_FOUND,
@@ -28,10 +30,7 @@ from app.schemas.Order import OrderCreate, OrderResponse, PaymentResponse
 from app.schemas.Payment import PayWithReceipt
 from app.services.inventory import restore_order_stock
 
-router = SizeLimitedAPIRouter(
-    tags=["Orders"],
-    responses={**UNAUTHORIZED, **FORBIDDEN, **NOT_FOUND, **INVALID_STATE},
-)
+router = SizeLimitedAPIRouter(tags=["Orders"])
 logger = logging.getLogger(__name__)
 
 
@@ -135,7 +134,7 @@ def create_order(
 @router.post(
     "/orders",
     response_model=OrderResponse,
-    responses={**RATE_LIMITED},
+    responses={**UNAUTHORIZED, **NOT_FOUND, **CONFLICT, **RATE_LIMITED},
     dependencies=[Depends(rate_limit(limit=30, window=60))],
 )
 def create_order_endpoint(
@@ -148,7 +147,11 @@ def create_order_endpoint(
     return create_order(payload, current_user=current_user, session=session)
 
 
-@router.post("/orders/{order_id}/cancel", response_model=OrderResponse)
+@router.post(
+    "/orders/{order_id}/cancel",
+    response_model=OrderResponse,
+    responses={**UNAUTHORIZED, **NOT_FOUND, **INVALID_STATE},
+)
 def cancel_order(
     order_id: DbId,
     current_user: CurrentUser,
@@ -194,7 +197,11 @@ def cancel_order(
 
 # 付款端點：不再自我宣告收款——只接受 mock-provider 簽發的收據，
 # 驗章 + nonce 單次 + 訂單綁定全部通過才轉 paid（付款邊界由收據構成）。
-@router.post("/orders/{order_id}/pay", response_model=PaymentResponse)
+@router.post(
+    "/orders/{order_id}/pay",
+    response_model=PaymentResponse,
+    responses={**UNAUTHORIZED, **NOT_FOUND, **INVALID_STATE, **CONFLICT},
+)
 def pay_order(
     order_id: DbId,
     data: PayWithReceipt,
@@ -237,7 +244,11 @@ def pay_order(
     return {"message": "Payment successful", "order": order}
 
 
-@router.post("/orders/{order_id}/complete", response_model=OrderResponse)
+@router.post(
+    "/orders/{order_id}/complete",
+    response_model=OrderResponse,
+    responses={**AUTH, **NOT_FOUND, **INVALID_STATE},
+)
 def complete_order(
     order_id: DbId,
     current_user: AdminUser,
@@ -271,7 +282,11 @@ def complete_order(
     return order
 
 
-@router.get("/orders", response_model=list[OrderResponse])
+@router.get(
+    "/orders",
+    response_model=list[OrderResponse],
+    responses=UNAUTHORIZED,
+)
 def get_orders(
     session: DbSession,
     current_user: CurrentUser,
@@ -297,6 +312,7 @@ def get_orders(
 @router.get(
     "/orders/{order_id}",
     response_model=OrderResponse,
+    responses={**UNAUTHORIZED, **NOT_FOUND},
 )
 def get_order(
     order_id: DbId,
@@ -321,6 +337,7 @@ def get_order(
 @router.get(
     "/users/{user_id}/orders",
     response_model=list[OrderResponse],
+    responses={**UNAUTHORIZED, **FORBIDDEN},
 )
 def get_user_orders(
     user_id: DbId,
@@ -339,7 +356,7 @@ def get_user_orders(
     return result.scalars().all()
 
 
-@router.get("/users-with-orders")
+@router.get("/users-with-orders", responses=AUTH)
 def get_users_with_orders(
     current_user: AdminUser,
     session: DbSession,

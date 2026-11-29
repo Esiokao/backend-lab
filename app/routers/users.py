@@ -304,7 +304,7 @@ async def login(
 
 @router.post(
     "/auth/demo-login",
-    responses={**RATE_LIMITED},
+    responses=RATE_LIMITED,
     dependencies=[Depends(rate_limit(window=60))],
 )
 async def demo_login(

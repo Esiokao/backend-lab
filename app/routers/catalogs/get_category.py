@@ -8,7 +8,7 @@ from app.database import DbSession
 from app.models import Category
 from app.schemas.Category import CategoryResponse
 
-router = SizeLimitedAPIRouter(prefix="/categories", responses={**NOT_FOUND})
+router = SizeLimitedAPIRouter(prefix="/categories", responses=NOT_FOUND)
 
 
 @router.get("/{category_id}", response_model=CategoryResponse)

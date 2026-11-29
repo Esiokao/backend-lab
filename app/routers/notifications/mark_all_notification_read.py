@@ -10,7 +10,7 @@ from app.core.request_size import SizeLimitedAPIRouter
 from app.database import DbSession
 from app.models import Notification
 
-router = SizeLimitedAPIRouter(prefix="/notifications", responses={**UNAUTHORIZED})
+router = SizeLimitedAPIRouter(prefix="/notifications", responses=UNAUTHORIZED)
 
 
 @router.patch("/mark_all_read")

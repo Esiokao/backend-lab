@@ -8,7 +8,7 @@ from app.database import DbSession
 from app.models import Product, ProductFollow
 from app.schemas.Product import ProductResponse
 
-router = SizeLimitedAPIRouter(prefix="/products", responses={**UNAUTHORIZED})
+router = SizeLimitedAPIRouter(prefix="/products", responses=UNAUTHORIZED)
 
 
 @router.get("/followed")

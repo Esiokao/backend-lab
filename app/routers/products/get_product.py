@@ -8,7 +8,7 @@ from app.database import DbSession
 from app.models import Product
 from app.schemas.Product import ProductResponse
 
-router = SizeLimitedAPIRouter(prefix="/products", responses={**NOT_FOUND})
+router = SizeLimitedAPIRouter(prefix="/products", responses=NOT_FOUND)
 
 
 @router.get("/{product_id}", response_model=ProductResponse)

@@ -5,7 +5,8 @@ import { useRouter } from "vue-router";
 import Icon from "@/components/Icon.vue";
 import StorefrontHeader from "@/components/StorefrontHeader.vue";
 import StorefrontFooter from "@/components/StorefrontFooter.vue";
-import { ApiError, api } from "@/lib/api";
+import { ApiError } from "@/lib/api";
+import { payOrder } from "@/lib/payments";
 import { useAuth } from "@/stores/auth";
 import { useCart } from "@/stores/cart";
 import { useToast } from "@/stores/toast";
@@ -40,13 +41,9 @@ async function pay(): Promise<void> {
     // 1) 選中品結帳成訂單（其餘留車）
     const order = await checkout(items.value.map((item) => item.product_id));
 
-    // 2) 付款三步流程：intent（金額後端簽進 token）→ mock-provider 收款 → 收據付款
+    // 2) 付款三步流程（共用封裝：lib/payments.ts）
     try {
-      const intent = await api.post<{ token: string }>(`/orders/${order.id}/payment-intent`);
-      const provider = await api.post<{ receipt: string }>("/mock-provider/pay", {
-        token: intent.token,
-      });
-      await api.post(`/orders/${order.id}/pay`, { receipt: provider.receipt });
+      await payOrder(order.id);
       await router.push({
         name: "checkout-result",
         query: { order: String(order.id), status: "paid", total: paidTotal },
@@ -61,7 +58,10 @@ async function pay(): Promise<void> {
     }
   } catch (err) {
     // 結帳失敗（庫存不足等）：車未變動，回車頁並提示。
-    if (err instanceof ApiError && err.message.startsWith("Insufficient product stock:")) {
+    if (
+      err instanceof ApiError &&
+      err.message.startsWith("Insufficient product stock:")
+    ) {
       const id = Number(err.message.split(":").pop());
       const item = items.value.find((entry) => entry.product_id === id);
       toast.show(
@@ -70,7 +70,11 @@ async function pay(): Promise<void> {
           : "Not enough stock for an item in your selection.",
       );
     } else {
-      toast.show(err instanceof ApiError ? `Checkout failed: ${err.message}` : "Checkout failed.");
+      toast.show(
+        err instanceof ApiError
+          ? `Checkout failed: ${err.message}`
+          : "Checkout failed.",
+      );
     }
     await router.push({ name: "cart" });
   } finally {
@@ -111,7 +115,10 @@ onMounted(async () => {
         <div class="panel-header">
           <div>
             <h2>Order summary</h2>
-            <p>{{ items.length }} product{{ items.length === 1 ? "" : "s" }} · {{ items.reduce((n, i) => n + i.quantity, 0) }} units</p>
+            <p>
+              {{ items.length }} product{{ items.length === 1 ? "" : "s" }} ·
+              {{ items.reduce((n, i) => n + i.quantity, 0) }} units
+            </p>
           </div>
         </div>
         <div class="table-scroll">
@@ -126,10 +133,20 @@ onMounted(async () => {
             </thead>
             <tbody>
               <tr v-for="item in items" :key="item.product_id">
-                <td><strong>{{ item.product_name }}</strong></td>
-                <td><span class="order-total">{{ formatPrice(Number(item.unit_price)) }}</span></td>
+                <td>
+                  <strong>{{ item.product_name }}</strong>
+                </td>
+                <td>
+                  <span class="order-total">{{
+                    formatPrice(Number(item.unit_price))
+                  }}</span>
+                </td>
                 <td>{{ item.quantity }}</td>
-                <td><span class="order-total">{{ formatPrice(Number(item.subtotal)) }}</span></td>
+                <td>
+                  <span class="order-total">{{
+                    formatPrice(Number(item.subtotal))
+                  }}</span>
+                </td>
               </tr>
             </tbody>
           </table>
@@ -146,7 +163,9 @@ onMounted(async () => {
         <div class="payment-method">
           <label class="payment-option">
             <input type="radio" name="payment" checked disabled />
-            <span class="payment-option-icon"><Icon name="shield" :size="16" /></span>
+            <span class="payment-option-icon"
+              ><Icon name="shield" :size="16"
+            /></span>
             <span>
               <strong>Backend Lab Pay</strong>
               <small>Simulated · reserved at pay time</small>
@@ -164,7 +183,12 @@ onMounted(async () => {
           <span class="cart-total">{{ formatPrice(totalNumber) }}</span>
         </div>
         <div class="cart-summary-actions">
-          <button type="button" class="primary-button pay-button" :disabled="paying" @click="pay">
+          <button
+            type="button"
+            class="primary-button pay-button"
+            :disabled="paying"
+            @click="pay"
+          >
             <Icon name="store" :size="15" />
             {{ paying ? "Paying..." : `Pay ${formatPrice(totalNumber)}` }}
           </button>

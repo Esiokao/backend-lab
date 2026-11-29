@@ -15,7 +15,7 @@ from app.routers.orders import create_order
 from app.schemas.Cart import CartCheckout, CartItemAdd, CartItemUpdate, CartResponse
 from app.schemas.Order import OrderCreate, OrderItemCreate, OrderResponse
 
-router = SizeLimitedAPIRouter(prefix="/cart", tags=["Cart"], responses={**UNAUTHORIZED})
+router = SizeLimitedAPIRouter(prefix="/cart", tags=["Cart"], responses=UNAUTHORIZED)
 
 
 def _get_items(db: Session, user_id: int):
