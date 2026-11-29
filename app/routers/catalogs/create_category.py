@@ -2,12 +2,13 @@ from fastapi import status
 from sqlalchemy import func, select
 
 from app.core.dependencies import AdminUser
+from app.core.openapi_responses import AUTH, CONFLICT
 from app.core.request_size import SizeLimitedAPIRouter
 from app.database import DbSession
 from app.models import Category
 from app.schemas.Category import CategoryCreate, CategoryResponse
 
-router = SizeLimitedAPIRouter(prefix="/categories")
+router = SizeLimitedAPIRouter(prefix="/categories", responses={**AUTH, **CONFLICT})
 
 
 @router.post("", response_model=CategoryResponse, status_code=status.HTTP_201_CREATED)

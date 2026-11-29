@@ -4,6 +4,7 @@ from fastapi import HTTPException, status
 
 from app.core.dependencies import AdminUser
 from app.core.events import BROADCAST_CHANNEL, EventType
+from app.core.openapi_responses import AUTH, FORBIDDEN
 from app.core.params import DbId
 from app.core.redis import redis_client
 from app.core.request_size import SizeLimitedAPIRouter
@@ -17,6 +18,7 @@ logger = logging.getLogger(__name__)
 router = SizeLimitedAPIRouter(
     prefix="/admin/notifications",
     tags=["Admin Notifications"],
+    responses={**AUTH, **FORBIDDEN},
 )
 
 

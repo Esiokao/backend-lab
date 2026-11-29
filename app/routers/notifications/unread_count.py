@@ -1,11 +1,12 @@
 from sqlalchemy import func, select
 
 from app.core.dependencies import CurrentUser
+from app.core.openapi_responses import UNAUTHORIZED
 from app.core.request_size import SizeLimitedAPIRouter
 from app.database import DbSession
 from app.models import Notification, NotificationBroadcast
 
-router = SizeLimitedAPIRouter(prefix="/notifications")
+router = SizeLimitedAPIRouter(prefix="/notifications", responses={**UNAUTHORIZED})
 
 
 @router.get("/unread-count")

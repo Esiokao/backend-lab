@@ -2,12 +2,13 @@ from fastapi import Response
 from sqlalchemy import select
 
 from app.core.dependencies import CurrentUser
+from app.core.openapi_responses import UNAUTHORIZED
 from app.core.request_size import SizeLimitedAPIRouter
 from app.database import DbSession
 from app.models import Product, ProductFollow
 from app.schemas.Product import ProductResponse
 
-router = SizeLimitedAPIRouter(prefix="/products")
+router = SizeLimitedAPIRouter(prefix="/products", responses={**UNAUTHORIZED})
 
 
 @router.get("/followed")

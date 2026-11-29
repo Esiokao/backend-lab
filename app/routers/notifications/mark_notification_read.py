@@ -6,12 +6,15 @@ from fastapi import HTTPException
 from sqlalchemy import select
 
 from app.core.dependencies import CurrentUser
+from app.core.openapi_responses import NOT_FOUND, UNAUTHORIZED
 from app.core.params import DbId
 from app.core.request_size import SizeLimitedAPIRouter
 from app.database import DbSession
 from app.models import Notification
 
-router = SizeLimitedAPIRouter(prefix="/notifications")
+router = SizeLimitedAPIRouter(
+    prefix="/notifications", responses={**UNAUTHORIZED, **NOT_FOUND}
+)
 
 
 @router.patch("/{notification_id}/read")

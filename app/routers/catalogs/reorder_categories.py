@@ -2,12 +2,13 @@ from fastapi import HTTPException
 from sqlalchemy import select
 
 from app.core.dependencies import AdminUser
+from app.core.openapi_responses import AUTH
 from app.core.request_size import SizeLimitedAPIRouter
 from app.database import DbSession
 from app.models import Category
 from app.schemas.Category import CategoryReorderRequest
 
-router = SizeLimitedAPIRouter(prefix="/categories")
+router = SizeLimitedAPIRouter(prefix="/categories", responses={**AUTH})
 
 
 @router.put("/reorder", response_model=list[int])

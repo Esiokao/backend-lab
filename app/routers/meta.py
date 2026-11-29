@@ -18,7 +18,11 @@ router = APIRouter()
 SITE_ROUTES = ["/", "/about"]
 
 
-@router.get("/robots.txt", response_class=PlainTextResponse)
+@router.get(
+    "/robots.txt",
+    response_class=PlainTextResponse,
+    responses={200: {"content": {"text/plain": {}}}},
+)
 def robots_txt(request: Request) -> PlainTextResponse:
     base = str(request.base_url).rstrip("/")
     lines = [
@@ -31,7 +35,7 @@ def robots_txt(request: Request) -> PlainTextResponse:
     return PlainTextResponse("\n".join(lines))
 
 
-@router.get("/sitemap.xml")
+@router.get("/sitemap.xml", responses={200: {"content": {"application/xml": {}}}})
 def sitemap_xml(request: Request, db: DbSession) -> Response:
     base = str(request.base_url).rstrip("/")
     products = db.scalars(select(Product.id).where(Product.is_active.is_(True))).all()

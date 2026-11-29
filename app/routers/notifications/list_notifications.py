@@ -6,6 +6,7 @@ from fastapi import HTTPException, Query
 from sqlalchemy import and_, or_, select
 
 from app.core.dependencies import CurrentUser
+from app.core.openapi_responses import NOT_FOUND, UNAUTHORIZED
 from app.core.request_size import SizeLimitedAPIRouter
 from app.database import DbSession
 from app.models import Notification
@@ -14,7 +15,9 @@ from app.schemas.Notification import (
     NotificationResponse,
 )
 
-router = SizeLimitedAPIRouter(prefix="/notifications")
+router = SizeLimitedAPIRouter(
+    prefix="/notifications", responses={**UNAUTHORIZED, **NOT_FOUND}
+)
 
 
 def encode_cursor(notification: Notification) -> str:

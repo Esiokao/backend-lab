@@ -21,7 +21,9 @@ def rate_limit(
     limit: int = DEFAULT_RATE_LIMIT,
     window: int = DEFAULT_RATE_LIMIT_WINDOW,
 ):
-    def check(request: Request) -> None:
+    # 函數名 rate_limit_check：OpenAPI 測試用它偵測「此路由掛了限流，
+    # 必須宣告 429」。改名前它是匿名的 check，無法從 dependant 反查。
+    def rate_limit_check(request: Request) -> None:
         client_ip = request.client.host if request.client else "unknown"
 
         rate_limit_key = f"rate_limit:{request.url.path}:{client_ip}"
@@ -29,4 +31,4 @@ def rate_limit(
         if not check_rate_limit(rate_limit_key, limit=limit, window=window):
             raise HTTPException(status_code=429, detail="Too many requests")
 
-    return check
+    return rate_limit_check

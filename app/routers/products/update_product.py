@@ -2,13 +2,14 @@ from fastapi import HTTPException
 
 from app.core.dependencies import AdminUser
 from app.core.events import EventType
+from app.core.openapi_responses import AUTH, NOT_FOUND
 from app.core.params import DbId
 from app.core.request_size import SizeLimitedAPIRouter
 from app.database import DbSession
 from app.models import Category, NotificationOutbox, Product
 from app.schemas.Product import ProductPatch, ProductResponse
 
-router = SizeLimitedAPIRouter(prefix="/products")
+router = SizeLimitedAPIRouter(prefix="/products", responses={**AUTH, **NOT_FOUND})
 
 
 @router.patch(

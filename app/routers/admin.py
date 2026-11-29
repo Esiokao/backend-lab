@@ -8,6 +8,7 @@ from sqlalchemy.orm import selectinload
 from app.core.dependencies import AdminUser
 from app.core.enums import ALLOWED_TRANSITIONS, OrderStatus
 from app.core.events import EventType
+from app.core.openapi_responses import AUTH, INVALID_STATE, NOT_FOUND
 from app.core.params import DbId, Page
 from app.core.request_size import SizeLimitedAPIRouter
 from app.database import DbSession
@@ -19,6 +20,7 @@ from app.services.inventory import restore_order_stock
 router = SizeLimitedAPIRouter(
     prefix="/admin/orders",
     tags=["Admin Orders"],
+    responses={**AUTH, **NOT_FOUND, **INVALID_STATE},
 )
 
 # 到達終態時要寫入的 outbox 事件（processing 無對應通知，不發）。
@@ -162,6 +164,7 @@ def delete_order(
 # ── Admin 使用者管理 ────────────────────────────────────────────────
 
 users_router = SizeLimitedAPIRouter(
+    responses={**AUTH, **NOT_FOUND},
     prefix="/admin/users",
     tags=["Admin Users"],
 )

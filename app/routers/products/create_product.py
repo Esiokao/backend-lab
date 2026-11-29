@@ -1,12 +1,13 @@
 from fastapi import HTTPException, status
 
 from app.core.dependencies import AdminUser
+from app.core.openapi_responses import AUTH, NOT_FOUND
 from app.core.request_size import SizeLimitedAPIRouter
 from app.database import DbSession
 from app.models import Category, Product
 from app.schemas.Product import ProductCreate, ProductResponse
 
-router = SizeLimitedAPIRouter(prefix="/products")
+router = SizeLimitedAPIRouter(prefix="/products", responses={**AUTH, **NOT_FOUND})
 
 
 @router.post(

@@ -15,9 +15,10 @@ from redis import asyncio as aioredis
 
 from app.core.dependencies import CurrentUser
 from app.core.events import BROADCAST_CHANNEL, user_channel
+from app.core.openapi_responses import UNAUTHORIZED
 from app.core.request_size import SizeLimitedAPIRouter
 
-router = SizeLimitedAPIRouter(prefix="/notifications")
+router = SizeLimitedAPIRouter(prefix="/notifications", responses={**UNAUTHORIZED})
 
 # 心跳週期：SSE 註解行（": ping"）讓中間層知道連線活著，
 # 也讓 async generator 有機會被喚醒、察覺客戶端已斷開。

@@ -15,6 +15,7 @@ from sqlalchemy import func, select, update
 
 from app.core.dependencies import CurrentUser
 from app.core.enums import OrderStatus
+from app.core.openapi_responses import INVALID_STATE, NOT_FOUND, UNAUTHORIZED
 from app.core.payment import (
     PAYMENT_INTENT_TTL_SECONDS,
     issue_intent_token,
@@ -30,7 +31,9 @@ from app.schemas.Payment import (
     PaymentIntentResponse,
 )
 
-router = APIRouter(tags=["Payments"])
+router = APIRouter(
+    tags=["Payments"], responses={**UNAUTHORIZED, **NOT_FOUND, **INVALID_STATE}
+)
 
 
 def _get_own_unpaid_order(session, order_id: int, current_user) -> Order:

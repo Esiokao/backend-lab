@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.dependencies import CurrentUser
+from app.core.openapi_responses import UNAUTHORIZED
 from app.core.params import DbId
 from app.core.request_size import SizeLimitedAPIRouter
 from app.database import DbSession
@@ -14,7 +15,7 @@ from app.routers.orders import create_order
 from app.schemas.Cart import CartCheckout, CartItemAdd, CartItemUpdate, CartResponse
 from app.schemas.Order import OrderCreate, OrderItemCreate, OrderResponse
 
-router = SizeLimitedAPIRouter(prefix="/cart", tags=["Cart"])
+router = SizeLimitedAPIRouter(prefix="/cart", tags=["Cart"], responses={**UNAUTHORIZED})
 
 
 def _get_items(db: Session, user_id: int):

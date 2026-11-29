@@ -1,13 +1,14 @@
 from fastapi import HTTPException
 from sqlalchemy import select
 
+from app.core.openapi_responses import NOT_FOUND
 from app.core.params import DbId
 from app.core.request_size import SizeLimitedAPIRouter
 from app.database import DbSession
 from app.models import Product
 from app.schemas.Product import ProductResponse
 
-router = SizeLimitedAPIRouter(prefix="/products")
+router = SizeLimitedAPIRouter(prefix="/products", responses={**NOT_FOUND})
 
 
 @router.get("/{product_id}", response_model=ProductResponse)

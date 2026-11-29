@@ -11,6 +11,13 @@ from app.core.dependencies import (
 )
 from app.core.enums import OrderStatus
 from app.core.events import EventType
+from app.core.openapi_responses import (
+    FORBIDDEN,
+    INVALID_STATE,
+    NOT_FOUND,
+    RATE_LIMITED,
+    UNAUTHORIZED,
+)
 from app.core.params import DbId, Page
 from app.core.rate_limit import rate_limit
 from app.core.request_size import SizeLimitedAPIRouter
@@ -23,6 +30,7 @@ from app.services.inventory import restore_order_stock
 
 router = SizeLimitedAPIRouter(
     tags=["Orders"],
+    responses={**UNAUTHORIZED, **FORBIDDEN, **NOT_FOUND, **INVALID_STATE},
 )
 logger = logging.getLogger(__name__)
 
@@ -127,6 +135,7 @@ def create_order(
 @router.post(
     "/orders",
     response_model=OrderResponse,
+    responses={**RATE_LIMITED},
     dependencies=[Depends(rate_limit(limit=30, window=60))],
 )
 def create_order_endpoint(

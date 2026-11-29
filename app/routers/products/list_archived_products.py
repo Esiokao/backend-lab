@@ -1,12 +1,15 @@
 from sqlalchemy import select
 
 from app.core.dependencies import AdminUser
+from app.core.openapi_responses import FORBIDDEN, UNAUTHORIZED
 from app.core.request_size import SizeLimitedAPIRouter
 from app.database import DbSession
 from app.models import Product
 from app.schemas.Product import ProductResponse
 
-router = SizeLimitedAPIRouter(prefix="/products")
+router = SizeLimitedAPIRouter(
+    prefix="/products", responses={**UNAUTHORIZED, **FORBIDDEN}
+)
 
 
 @router.get("/archived", response_model=list[ProductResponse])

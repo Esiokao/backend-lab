@@ -3,13 +3,16 @@ from datetime import datetime, timezone
 from sqlalchemy import func, select
 
 from app.core.dependencies import CurrentUser
+from app.core.openapi_responses import UNAUTHORIZED
 from app.core.redis import redis_client
 from app.core.request_size import SizeLimitedAPIRouter
 from app.core.visitors import visitors_today_count, visitors_total_count
 from app.database import DbSession
 from app.models import Notification, Order, OrderItem, User
 
-router = SizeLimitedAPIRouter(prefix="/stats", tags=["Stats"])
+router = SizeLimitedAPIRouter(
+    prefix="/stats", tags=["Stats"], responses={**UNAUTHORIZED}
+)
 
 
 @router.get("")

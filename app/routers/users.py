@@ -4,6 +4,13 @@ from sqlalchemy.exc import IntegrityError
 
 from app.core.dependencies import AdminUser, CurrentUser
 from app.core.jwt import create_access_token
+from app.core.openapi_responses import (
+    CONFLICT,
+    FORBIDDEN,
+    NOT_FOUND,
+    RATE_LIMITED,
+    UNAUTHORIZED,
+)
 from app.core.params import DbId
 from app.core.rate_limit import rate_limit
 from app.core.request_size import SizeLimitedAPIRouter, request_size_limit
@@ -24,7 +31,9 @@ from app.schemas.Auth import DemoLogin, UserLogin
 from app.schemas.User import UserCreate, UserPatch, UserResponse, UserUpdate
 
 # body 上限由 app.main 的全域 route_class（RequestSizeRoute）統一套用。
-router = SizeLimitedAPIRouter(tags=["Users"])
+router = SizeLimitedAPIRouter(
+    tags=["Users"], responses={**UNAUTHORIZED, **FORBIDDEN, **CONFLICT, **NOT_FOUND}
+)
 
 
 def _ensure_self_or_admin(current_user: User, user_id: int) -> None:
@@ -293,7 +302,11 @@ async def login(
     }
 
 
-@router.post("/auth/demo-login", dependencies=[Depends(rate_limit(window=60))])
+@router.post(
+    "/auth/demo-login",
+    responses={**RATE_LIMITED},
+    dependencies=[Depends(rate_limit(window=60))],
+)
 async def demo_login(
     request: Request,
     response: Response,

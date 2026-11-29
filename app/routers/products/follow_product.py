@@ -2,12 +2,13 @@ from fastapi import HTTPException
 from sqlalchemy import func, select
 
 from app.core.dependencies import CurrentUser
+from app.core.openapi_responses import AUTH, NOT_FOUND
 from app.core.params import DbId
 from app.core.request_size import SizeLimitedAPIRouter
 from app.database import DbSession
 from app.models import Product, ProductFollow
 
-router = SizeLimitedAPIRouter(prefix="/products")
+router = SizeLimitedAPIRouter(prefix="/products", responses={**AUTH, **NOT_FOUND})
 
 # 每位使用者可收藏的商品數上限：保護通知 worker（補貨事件 = follower 數量的
 # 通知插入）與 Following 頁的載入成本。

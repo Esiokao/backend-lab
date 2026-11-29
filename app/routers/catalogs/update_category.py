@@ -1,13 +1,14 @@
 from fastapi import HTTPException
 
 from app.core.dependencies import AdminUser
+from app.core.openapi_responses import AUTH, NOT_FOUND
 from app.core.params import DbId
 from app.core.request_size import SizeLimitedAPIRouter
 from app.database import DbSession
 from app.models import Category
 from app.schemas.Category import CategoryPatch, CategoryResponse
 
-router = SizeLimitedAPIRouter(prefix="/categories")
+router = SizeLimitedAPIRouter(prefix="/categories", responses={**AUTH, **NOT_FOUND})
 
 
 @router.patch("/{category_id}", response_model=CategoryResponse)

@@ -11,11 +11,12 @@
 
 from fastapi import APIRouter, Cookie, Depends, Response
 
+from app.core.openapi_responses import RATE_LIMITED
 from app.core.rate_limit import rate_limit
 from app.core.redis import redis_client
 from app.core.visitors import VISITOR_COOKIE, track_visitor
 
-router = APIRouter(tags=["meta"])
+router = APIRouter(tags=["meta"], responses={**RATE_LIMITED})
 
 
 @router.post("/visitors/track", dependencies=[Depends(rate_limit(limit=30, window=60))])

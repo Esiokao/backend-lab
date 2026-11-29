@@ -187,4 +187,29 @@ describe("mutations", () => {
 
     expect(api.post).toHaveBeenCalledWith("/cart/checkout", undefined);
   });
+
+  it("ignores stale updateQty response when a newer update resolves first", async () => {
+    vi.mocked(api.get).mockResolvedValueOnce({ items: [sweater(1)], total: 89 });
+    const cart = await freshCart();
+    await cart.refresh();
+
+    let resolveFirst!: (val: unknown) => void;
+    let resolveSecond!: (val: unknown) => void;
+    vi.mocked(api.patch)
+      .mockImplementationOnce(() => new Promise((r) => { resolveFirst = r; }))
+      .mockImplementationOnce(() => new Promise((r) => { resolveSecond = r; }));
+
+    const first = cart.updateQty(1, 2);
+    const second = cart.updateQty(1, 5);
+
+    // 第 2 次更新先回來（qty = 5）
+    resolveSecond({ items: [sweater(5)], total: 445 });
+    await second;
+    expect(cart.items.value[0].quantity).toBe(5);
+
+    // 第 1 次舊回應晚回來（qty = 2）→ 應被 qtyVersion 忽略
+    resolveFirst({ items: [sweater(2)], total: 178 });
+    await first;
+    expect(cart.items.value[0].quantity).toBe(5);
+  });
 });
