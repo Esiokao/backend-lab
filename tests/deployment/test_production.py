@@ -75,3 +75,27 @@ def test_login_reaches_redis():
     assert response.status_code in (401, 429), (
         f"expected 401/429, got {response.status_code} — Redis pipeline may be broken"
     )
+
+
+@pytest.mark.deployment
+def test_products_list():
+    """DB 業務查詢探針：商品列表 200 且結構正確。
+
+    health/ready 只驗連線——「schema 對了但查詢炸了」（缺欄位、
+    壞 migration、ORM 映射錯位）要真的打一條業務查詢才會現形。
+    """
+    base_url = os.environ["DEPLOY_BASE_URL"]
+
+    response = httpx.get(
+        f"{base_url}/api/products",
+        verify=False,
+        timeout=10,
+    )
+
+    assert response.status_code == 200
+    products = response.json()
+    assert isinstance(products, list)
+    if products:
+        # prod 資料可能被清空——空列表也算健康，有貨才驗結構
+        sample = products[0]
+        assert "name" in sample and "price" in sample
