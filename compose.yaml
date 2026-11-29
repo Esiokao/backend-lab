@@ -218,6 +218,10 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: 6379
 
+      # dev 走 HTTP：非瀏覽器 client（locust/curl）要能收 session cookie。
+      # prod 由 compose.prod.yaml 明確設 true。
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+
       DEFAULT_RATE_LIMIT: ${DEFAULT_RATE_LIMIT}
       DEFAULT_RATE_LIMIT_WINDOW: ${DEFAULT_RATE_LIMIT_WINDOW}
       DEFAULT_MAX_REQUEST_SIZE: ${DEFAULT_MAX_REQUEST_SIZE}
