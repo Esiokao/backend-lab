@@ -121,7 +121,7 @@ jobs:
 
       - name: Run tests
         # coverage 只量 in-process 的測試；打容器 API 的整合測試不在內——數字偏低，方向正確。
-        run: uv run pytest -q -m "not deployment" --junitxml=results/junit.xml --cov=app --cov-report=json:results/coverage.json --cov-report=term-missing
+        run: uv run pytest -q -m "not deployment" --junitxml=results/junit.xml --cov=app --cov-report=json:results/coverage.json --cov-report=term-missing --alluredir=allure-results
 
       - name: Append pytest summary
         if: always()
@@ -159,11 +159,13 @@ jobs:
           EOF
 
       - name: Upload test results
-        if: failure()
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: pytest-results
-          path: results/
+          path: |
+            results/
+            allure-results/
           retention-days: 7
 
       - name: Stop Docker Compose

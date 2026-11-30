@@ -39,3 +39,5 @@ e2e/results/
 *.log
 st_report*
 frontend/results/
+allure-results/
+allure-report/
