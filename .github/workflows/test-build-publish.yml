@@ -38,8 +38,119 @@ jobs:
       - name: Python type-check (pyrefly)
         run: uv run pyrefly check app
 
+  changes:
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      pull-requests: read
+
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+      e2e: ${{ steps.filter.outputs.e2e }}
+      all: ${{ steps.filter.outputs.all }}
+      unknown: ${{ steps.filter.outputs.unknown }}
+
+    steps:
+      - name: Checkout repository history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect changed suites
+        id: filter
+        uses: dorny/paths-filter@v4
+        with:
+          predicate-quantifier: some-with-excludes
+          filters: |
+            backend:
+              - 'app/**'
+              - 'tests/**'
+              - 'alembic/**'
+              - 'scripts/**'
+              - 'pyproject.toml'
+              - 'uv.lock'
+            frontend:
+              - 'frontend/src/**'
+            e2e:
+              - 'e2e/**'
+              - 'app/**'
+              - 'frontend/src/**'
+            all:
+              - '.github/**'
+              - 'compose*.yaml'
+              - 'Dockerfile'
+              - 'frontend/Dockerfile'
+              - 'nginx/**'
+              - 'frontend/package.json'
+              - 'frontend/pnpm-lock.yaml'
+              - 'frontend/vite.config.*'
+              - 'frontend/vitest.config.*'
+              - 'e2e/playwright.config.ts'
+              - 'e2e/fixtures/**'
+              - 'app/models.py'
+              - 'alembic/**'
+              - 'pyproject.toml'
+              - 'uv.lock'
+            unknown:
+              - '**'
+              - '!app/**'
+              - '!tests/**'
+              - '!scripts/**'
+              - '!.github/**'
+              - '!frontend/src/**'
+              - '!frontend/package.json'
+              - '!frontend/pnpm-lock.yaml'
+              - '!frontend/vite.config.*'
+              - '!frontend/vitest.config.*'
+              - '!frontend/Dockerfile'
+              - '!e2e/**'
+              - '!e2e/playwright.config.ts'
+              - '!e2e/fixtures/**'
+              - '!nginx/**'
+              - '!compose*.yaml'
+              - '!Dockerfile'
+              - '!app/models.py'
+              - '!alembic/**'
+              - '!pyproject.toml'
+              - '!uv.lock'
+              - '!docs/**'
+              - '!README.md'
+              - '!GLOSSARY.md'
+              - '!AGENTS.md'
+              - '!.gitignore'
+
+      - name: Report selected suites
+        env:
+          BACKEND: ${{ steps.filter.outputs.backend }}
+          FRONTEND: ${{ steps.filter.outputs.frontend }}
+          E2E: ${{ steps.filter.outputs.e2e }}
+          ALL: ${{ steps.filter.outputs.all }}
+          UNKNOWN: ${{ steps.filter.outputs.unknown }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          {
+            echo '## Test selection'
+            echo
+            echo '| Suite | PR selection | Main push |'
+            echo '|---|---|---|'
+            echo "| backend | $BACKEND | full suite |"
+            echo "| frontend | $FRONTEND | full suite |"
+            echo "| e2e | $E2E | full suite |"
+            echo "| high-risk fallback | $ALL | full suite |"
+            echo "| unknown path fallback | $UNKNOWN | full suite |"
+            echo
+            if [ "$EVENT_NAME" = "push" ]; then
+              echo 'Main push: all test suites run before publish.'
+            else
+              echo 'Pull request: suites are selected by changed path filters.'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
   testing:
-    needs: code-check
+    needs: [code-check, changes]
+    if: ${{ github.event_name == 'push' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.all == 'true' || needs.changes.outputs.unknown == 'true' }}
     runs-on: ubuntu-latest
 
     env:
@@ -173,7 +284,8 @@ jobs:
         run: docker compose down
 
   e2e:
-    needs: code-check
+    needs: [code-check, changes]
+    if: ${{ github.event_name == 'push' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.all == 'true' || needs.changes.outputs.unknown == 'true' }}
     runs-on: ubuntu-latest
 
     env:
@@ -320,7 +432,8 @@ jobs:
         run: docker compose down
 
   vitest:
-    needs: code-check
+    needs: [code-check, changes]
+    if: ${{ github.event_name == 'push' || needs.changes.outputs.frontend == 'true' || needs.changes.outputs.all == 'true' || needs.changes.outputs.unknown == 'true' }}
     runs-on: ubuntu-latest
 
     steps:
@@ -413,7 +526,7 @@ jobs:
 
   publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [testing, docker-build, frontend-docker-build, e2e]
+    needs: [testing, e2e, vitest, docker-build, frontend-docker-build]
     runs-on: ubuntu-latest
 
     permissions:
