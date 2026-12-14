@@ -3,9 +3,12 @@
 Full-stack e-commerce demo — session-based auth, transactional outbox, real-time notifications, three-layer test suite.
 
 ```
-backend/    FastAPI · SQLAlchemy · PostgreSQL · Redis · RQ
+app/        FastAPI · SQLAlchemy · PostgreSQL · Redis · RQ
+alembic/    DB migrations
 frontend/   Vue 3 · TypeScript · Vite · Zod · pnpm
 e2e/        Playwright (independent deliverable)
+nginx/      same-origin gateway (ADR 0001)
+perf/       Locust load test (browse 95 · checkout 5)
 docs/       ADRs (0001 same-origin gateway · 0002 sessions over JWT)
 ```
 
@@ -30,6 +33,7 @@ Secrets in `.env` are random local values (never commit yours);
 uv run pytest                               # backend (needs postgres+redis)
 cd frontend && pnpm test                    # unit
 cd e2e && pnpm i && pnpm test               # e2e (needs full stack)
+uv run locust -f perf/locustfile.py --headless -u 50 -r 10 -t 30s --host http://localhost:8000  # load test (needs full stack)
 ```
 
 ## CI

@@ -41,3 +41,6 @@ st_report*
 frontend/results/
 allure-results/
 allure-report/
+
+# scratch / local demo
+open-slide-demo/
