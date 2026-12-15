@@ -1,6 +1,10 @@
+import os
+
 import httpx
 
-BASE_URL = "https://localhost"
+# 本地 override(docker-compose.override.yml)把 edge nginx 綁到 8443;
+# CI 用 compose.yaml 的 443 預設值。
+BASE_URL = os.environ.get("HTTPS_BASE_URL", "https://localhost")
 
 
 def test_security_headers():
