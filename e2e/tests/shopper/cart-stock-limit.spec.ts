@@ -21,6 +21,10 @@ test.describe('Cart stock limit journey', () => {
 
     // ── ② 動作:開購物車頁,把數量改成 99 ──
     await cart.open()
+    // 等網路塵埃落定再編輯:followed 快區的回應會觸發 re-render,把輸入框
+    // 重設回 store 值(CartView onQtyCommit 的還原邏輯)——若在 re-render
+    // 前填值,Enter 讀到的是被重設的 1,更新變 no-op、toast 不出現(race)。
+    await freshShopperPage.waitForLoadState('networkidle')
     await cart.setQuantity(productName, '99')
 
     // ── ③ 驗證 ──
