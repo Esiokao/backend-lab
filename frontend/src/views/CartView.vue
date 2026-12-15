@@ -11,6 +11,7 @@
   import { useCart } from '@/stores/cart'
   import { useFollows } from '@/stores/follows'
   import { useToast } from '@/stores/toast'
+  import { useQtyDraft } from '@/composables/useQtyDraft'
 
   // 購物車（v1.8）：勾選式 —— 單選/全選，只結帳選中品；
   // Checkout → /checkout 付款頁（明細 → 付款 → 結果頁）。
@@ -18,6 +19,7 @@
   const router = useRouter()
   const toast = useToast()
   const { user } = useAuth()
+  const { draftOf, setDraft, clearDraft, commit: commitDraft } = useQtyDraft()
   const {
     items,
     busy,
@@ -77,6 +79,7 @@
   async function step(productId: number, delta: number): Promise<void> {
     const item = items.value.find((i) => i.product_id === productId)
     if (!item) return
+    clearDraft(productId) // +/- 走 store 值，丟棄編輯中草稿
     await setQty(
       productId,
       item.product_name,
@@ -85,27 +88,26 @@
     )
   }
 
-  async function onQtyInput(
+  // 編輯中的值記進本地 draft——不讓背景 re-render 打掉（2026-11-30 race 修復）。
+  function onQtyInput(productId: number, event: Event): void {
+    setDraft(productId, (event.target as HTMLInputElement).value)
+  }
+
+  // 送出（Enter/blur）：一律讀本地 draft，不讀 event.target——
+  // 兩者之間 DOM 可能已被 re-render 換掉。庫存/範圍檢查與 toast 仍在 setQty。
+  function commitQty(
     productId: number,
     name: string,
     current: number,
-    stock: number,
-    event: Event
+    stock?: number
   ): Promise<void> {
-    const value = Number((event.target as HTMLInputElement).value)
-    if (
-      Number.isInteger(value) &&
-      value >= 1 &&
-      value <= 100 &&
-      value !== current
-    ) {
-      await setQty(productId, name, value, stock)
-    }
-    // 還原輸入框（re-render 由 store 狀態驅動）。
-    ;(event.target as HTMLInputElement).value = String(current)
+    return commitDraft(productId, current, (value) =>
+      setQty(productId, name, value, stock)
+    )
   }
 
   async function removeItem(productId: number, name: string): Promise<void> {
+    clearDraft(productId) // 移除後殘留的 draft 會在新同名商品出現時復活
     try {
       await remove(productId)
       toast.show(`Removed "${name}".`)
@@ -120,6 +122,7 @@
 
   async function clearCart(): Promise<void> {
     if (!window.confirm('Clear all items from your cart?')) return
+    for (const item of items.value) clearDraft(item.product_id)
     try {
       await clear()
       toast.show('Cart cleared.')
@@ -351,15 +354,15 @@
                       type="number"
                       min="1"
                       :max="Math.min(item.stock, 100)"
-                      :value="item.quantity"
+                      :value="draftOf(item.product_id, item.quantity)"
                       :aria-label="`${item.product_name} quantity`"
+                      @input="onQtyInput(item.product_id, $event)"
                       @change="
-                        onQtyInput(
+                        commitQty(
                           item.product_id,
                           item.product_name,
                           item.quantity,
-                          item.stock,
-                          $event
+                          item.stock
                         )
                       "
                     />
