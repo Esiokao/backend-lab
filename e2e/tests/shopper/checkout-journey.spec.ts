@@ -1,57 +1,48 @@
 import { expect } from '@playwright/test'
 
+import { CartPage } from '../pages/cart.page'
+import { CheckoutPage } from '../pages/checkout.page'
+import { Header } from '../pages/header'
+import { StorefrontPage } from '../pages/storefront.page'
 import { test } from '../../fixtures/auth'
 
 test.describe('Checkout journey', () => {
   test('from storefront to a paid order', async ({ freshShopperPage }) => {
+    const store = new StorefrontPage(freshShopperPage)
+    const header = new Header(freshShopperPage)
+    const cart = new CartPage(freshShopperPage)
+    const checkout = new CheckoutPage(freshShopperPage)
     const productName = 'E2E Widget A'
     const prodPrice = '$10.00'
-    // ── ① 店面：加 E2E Widget A（$10.00——種子契約，金額斷言需要確定價格）──
-    await freshShopperPage.goto('/')
-    await freshShopperPage
-      .getByRole('searchbox', { name: 'Search products' })
-      .fill(productName)
-    await freshShopperPage
-      .getByRole('searchbox', { name: 'Search products' })
-      .press('Enter')
-    const card = freshShopperPage.locator('.product-card', {
-      hasText: 'E2E Widget A'
-    })
-    await card.getByRole('button', { name: 'Add to cart' }).click()
 
-    // ── ③ 結帳頁：驗金額 + 按 Pay ──
-    await freshShopperPage.getByLabel('Cart').click()
+    // ── ① 店面:加 E2E Widget A($10.00——種子契約,金額斷言需要確定價格)──
+    await store.goto()
+    await store.search(productName)
+    await store.addToCart(productName)
+
+    // ── ③ 結帳頁:驗金額 + 按 Pay ──
+    await header.openCart()
     await expect(freshShopperPage).toHaveURL(/\/cart$/)
 
-    await expect(freshShopperPage.locator('.cart-total')).toHaveText(prodPrice)
+    await cart.expectTotal(prodPrice)
 
-    await freshShopperPage
-      .getByRole('button', { name: /Checkout \(\d+\)/i })
-      .click()
+    await cart.checkout()
 
     await expect(freshShopperPage).toHaveURL(/\/checkout/)
-    await expect(
-      freshShopperPage.getByRole('button', { name: 'Pay $' })
-    ).toBeVisible()
-    await freshShopperPage.getByRole('button', { name: 'Pay $' }).click()
+    await checkout.expectPayVisible()
+    await checkout.pay()
 
-    // ── ④ 結果頁：三個終點證據之一 ──
+    // ── ④ 結果頁:三個終點證據之一 ──
     await expect(freshShopperPage).toHaveURL(/checkout\/result\?.+/)
-    await expect(
-      freshShopperPage.getByRole('heading', { name: 'Payment complete' })
-    ).toBeVisible()
-    // getByRole('status') 會撞到還沒消失的 toast（它也是 role=status）——
-    // scope 到結果頁自己的容器
-    await expect(freshShopperPage.locator('.result-hero')).toContainText(
-      prodPrice
-    )
+    await checkout.expectComplete(prodPrice)
 
-    const orderId = new URL(freshShopperPage.url()).searchParams.get('order')
+    const orderId = checkout.orderId()
+
     // ── ⑤ 購物車清空 ──
-    await freshShopperPage.locator('a[aria-label="Cart"]').click()
-    await expect(freshShopperPage.getByText('Your cart is empty')).toBeVisible()
+    await header.openCart()
+    await cart.expectEmpty()
 
-    // ── ⑥ 訂單列表：badge = paid ──
+    // ── ⑥ 訂單列表:badge = paid ──
     await freshShopperPage.goto('/app/orders')
     const row = freshShopperPage.locator('tr', {
       has: freshShopperPage.getByText(`#${orderId}`)
