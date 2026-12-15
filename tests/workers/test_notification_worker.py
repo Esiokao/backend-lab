@@ -327,6 +327,51 @@ def test_restock_worker_notifies_all_followers(
     }
 
 
+def test_restock_event_with_no_followers_is_processed_without_error(
+    test_db,
+    create_test_outbox_event,
+    worker_session_factory,
+):
+    """零追蹤者的補貨事件必須正常 processed,不得產生退化 INSERT。
+
+    2026-11-30 毒丸事件:rows 為空 list 時 pg_insert.values([]) 會產生
+    全 NULL 的 INSERT(NotNullViolation)→ job 失敗 → 事件永遠不會
+    processed → visibility timeout 重送 → 無限循環(104 顆卡死事件)。
+    """
+    product = Product(
+        name="Lonely Widget",
+        price=Decimal("9.99"),
+        stock=5,
+    )
+    test_db.add(product)
+    test_db.flush()
+
+    event = create_test_outbox_event(
+        event_type=EventType.product_restocked,
+        payload={"product_id": product.id},
+    )
+
+    # 修復前:這裡會 raise IntegrityError(NotNullViolation)
+    notify_product_restocked(
+        {
+            "product_id": product.id,
+            "outbox_event_id": event.id,
+        },
+        session_factory=worker_session_factory,
+    )
+
+    test_db.refresh(event)
+    assert event.status == "processed"
+    assert event.processed_at is not None
+
+    notifications = test_db.scalars(
+        select(Notification).where(
+            Notification.source_event_id == event.id,
+        )
+    ).all()
+    assert notifications == []
+
+
 def test_paid_worker_notifies_owner(
     test_db,
     create_test_user,

@@ -250,6 +250,12 @@ def notify_product_restocked(
             for user_id in follower_ids
         ]
 
+        # 零追蹤者時 rows 為空：pg_insert.values([]) 會產生全 NULL 的退化
+        # INSERT（NotNullViolation），導致事件永遠無法 processed、被
+        # visibility timeout 無限重送（毒丸事件）。直接跳過即可。
+        if not rows:
+            return list(follower_ids)
+
         stmt = pg_insert(Notification).values(rows)
 
         stmt = stmt.on_conflict_do_nothing(
