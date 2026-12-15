@@ -20,11 +20,9 @@ test.describe('Cart stock limit journey', () => {
     })
 
     // ── ② 動作:開購物車頁,把數量改成 99 ──
+    // 曾需 networkidle 等 re-render 落地才能編輯(2026-11-30 race);
+    // app 端已改為本地 draft 持有輸入值,race 根治,不再需要。
     await cart.open()
-    // 等網路塵埃落定再編輯:followed 快區的回應會觸發 re-render,把輸入框
-    // 重設回 store 值(CartView onQtyCommit 的還原邏輯)——若在 re-render
-    // 前填值,Enter 讀到的是被重設的 1,更新變 no-op、toast 不出現(race)。
-    await freshShopperPage.waitForLoadState('networkidle')
     await cart.setQuantity(productName, '99')
 
     // ── ③ 驗證 ──
@@ -42,6 +40,7 @@ test.describe('Cart stock limit journey', () => {
     // 之間,會觸發 re-render。修復前輸入框的值被重設回 store 值,
     // Enter 讀到舊值 → no-op、toast 不出現;修復後輸入值由本地 draft 持有。
     const productName = 'E2E Widget A'
+    const cart = new CartPage(freshShopperPage)
     const products = await (
       await freshShopperPage.request.get(`/api/products?q=${productName}`)
     ).json()
@@ -61,12 +60,7 @@ test.describe('Cart stock limit journey', () => {
       '**/api/products/followed*'
     )
 
-    const row = freshShopperPage.locator('tr', {
-      has: freshShopperPage.getByText(productName)
-    })
-    const quantityInput = row.getByRole('spinbutton', {
-      name: `${productName} quantity`
-    })
+    const quantityInput = cart.quantityInput(productName)
 
     await quantityInput.fill('99')
     await followedDone // ← 回應在此落地(fill 與 Enter 之間)
