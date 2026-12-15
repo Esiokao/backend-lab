@@ -16,6 +16,9 @@ BATCH_SIZE = 100
 POLL_INTERVAL_SECONDS = 5
 VISIBILITY_TIMEOUT_SECONDS = 300
 MAX_RETRY_DELAY_SECONDS = 300
+# 事件連續「成功 enqueue 卻未完成」的最大次數,超過即標 failed 止損。
+# 基礎設施故障（enqueue 丑例外）不消耗此額度，重試語意不變。
+MAX_DISPATCH_ATTEMPTS = 10
 
 
 def dispatch_once(
@@ -54,15 +57,34 @@ def dispatch_once(
         return 0
 
     for event in events:
+        # 毒丸止損：這是「已 enqueue 過卻遲遲未完成」的重撈，且已連續給過
+        # worker MAX_DISPATCH_ATTEMPTS 次機會——大概率是永久性失敗（referent
+        # 已被刪、payload 壞掉），標 failed 終止重試，避免例外風暴拖垮 worker。
+        # 注意：此路徑只發生在 status == "dispatched" 的重撈；基礎設施故障
+        # 會把事件退回 pending，不會走進這個分支。
+        if event.status == "dispatched" and event.attempts >= MAX_DISPATCH_ATTEMPTS:
+            event.status = "failed"
+            event.last_error = f"dead-lettered after {event.attempts} dispatch attempts"
+            logger.warning(
+                "Dead-lettered outbox event id=%s type=%s after %s attempts",
+                event.id,
+                event.event_type,
+                event.attempts,
+            )
+            continue
+
         # 使用獨立 payload，避免修改 ORM 物件中的 JSON。
         payload = dict(event.payload)
         payload["outbox_event_id"] = event.id
 
-        # 每次發布嘗試都計數，包括失敗的情況。
-        event.attempts += 1
-
         try:
             publisher.enqueue(event.event_type, payload)
+
+            # attempts = 連續「給過 worker 幾次機會」。
+            # - pending（首次發送，或基礎設施故障恢復後的重試）→ 歸 1：
+            #   停機歷史不會把健康事件誤殺。
+            # - dispatched 重撈（上一次機會失敗了）→ 累加：毒丸計數。
+            event.attempts = 1 if event.status == "pending" else event.attempts + 1
 
             # dispatched 代表已交給佇列，不代表通知已完成。
             event.status = "dispatched"
@@ -71,7 +93,9 @@ def dispatch_once(
             event.last_error = None
 
         except Exception as exc:
-            # Redis 故障時保留事件，之後再重試。
+            # Redis 故障時保留事件，之後再重試。attempts 只用於指數退避，
+            # 不作為 dead-letter 依據——重試語意與舊行為相同。
+            event.attempts += 1
             event.status = "pending"
             retry_delay = min(
                 2 ** min(event.attempts, 8),
