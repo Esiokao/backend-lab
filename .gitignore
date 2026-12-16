@@ -32,6 +32,10 @@ docker-compose.override.yml
 
 # demo 影片/一次性工作檔（不進 repo）
 e2e/demo-out/
+
+# E2E 草稿區（Day 18：試錯產物不進版控，3/3綠+lint+review 過才轉正進 tests/）
+e2e/draft/*
+!e2e/draft/README.md
 .coverage
 e2e/results/
 

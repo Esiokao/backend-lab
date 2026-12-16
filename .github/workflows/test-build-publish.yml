@@ -387,6 +387,12 @@ jobs:
         working-directory: e2e
         run: pnpm exec tsc --noEmit
 
+      # 程式檢查層（文章 Day 19 階段 5 第一層）：AI 產物的明文規則檢查，
+      # 零幻覺；放 run前面——lint 紅就不用花時間跑瀏覽器了。
+      - name: Lint spec conventions (lint-spec)
+        working-directory: e2e
+        run: pnpm run lint:spec
+
       - name: Run e2e journeys
         working-directory: e2e
         # 退出碼是唯一真判決（retries 會讓 junit 的 errors>0）——狀態另存給 Summary。

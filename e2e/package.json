@@ -5,6 +5,8 @@
   "scripts": {
     "test": "playwright test",
     "lint": "eslint .",
+    "lint:spec": "node scripts/lint-spec.mjs",
+    "test:draft": "playwright test --config=playwright.draft.config.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "cleanup": "docker compose -f ../compose.yaml exec -T postgres psql -U admin -d backend_lab -f - < cleanup.sql"
