@@ -25,7 +25,8 @@
 **Steps:**
 
 1. A 分頁：`payModal.submit(orderId)` 完整走完三步 → 等 `POST /api/orders/{id}/pay` 回 **200**。
-2. 斷言 A：dialog 關閉、`orders.expectStatus(orderId, 'paid')`。
+2. 斷言 A：dialog 關閉、詳情頁 `.status-badge` = `paid`（kb #3：Pay 是 link，submit 後 A 已導航到
+   `/app/orders/{id}`，列表 row 不存在——plan 原寫 `orders.expectStatus` 是錯的前提，依 kb #3 修法改）。
 3. B 分頁（modal 還開著、是付款前開的）：`submit(orderId)`。
 4. 等 B 的 `POST /api/orders/{id}/payment-intent` 回應 → 斷言 **400**（訂單已非 unpaid）。
 5. 斷言 B：`payModal.errorMessage(orderId)` 可見且非空；**dialog 仍開著**（失敗不關窗）；不出現成功 toast。
@@ -35,6 +36,10 @@
 **Critical Points:**
 
 - `waitForResponse` 必須釘住 URL **與** status（只等 URL = 拿到 400 也當成功）。
+- **已知敏感耦合（review 建議 2）**：第 4 步把輸家的失敗機制（intent 400）寫死在 HTTP 層。
+  若日後前端加了 client-side 守衛（付款前先查狀態、button disabled），B 可能在不發 400 的情況下
+  優雅失敗——核心行為對但 `intent400` 等不到。**將來此處紅了，先判讀「行為變了」還是「機制變了」，
+  不准直接改斷言讓它過。**
 - 第 5 步是本 scenario 的核心：**過期分頁的失敗必須是「可讀的錯誤」而不是靜默成功/崩潰**——
   錯誤元素可見 + dialog 不關 + 沒有 `Order #x paid.` toast。
 - 第 6 步覆蓋零/中止路徑：失敗後使用者按 Cancel 是最常見的下一步，不該留下壞狀態。
@@ -69,6 +74,15 @@
 - Backend intent 失效鏈本身已由 pytest 蓋（`test_new_intent_invalidates_old_token`、`test_expired_intent_rejected`、nonce 單次）——本 plan 只補 **UI 層**的雙分頁行為。
 - 不測 5 分鐘 TTL 過期（pytest 已蓋，且 e2e 等 5 分鐘不划算）。
 - 不測跨使用者（他人訂單 404，pytest `test_payment_intent_requires_ownership` 已蓋）。
+
+## kb 查閱紀錄（階段 5，2026-12-16）
+
+- **查閱範圍**：`docs/qa-kb.md` `[global]` ＋ payments/orders 相關條目（#1 flaky 信號、#2 networkidle、#3 Pay 按鈕為 link）。
+- **套用紀錄**：
+  - #2 → 全程 `waitForResponse`（釘 URL **與** status）＋ web-first assertion，無 networkidle、無 waitForTimeout（`check:spec` 0 違規佐證）。
+  - #3 → **首跑即踩中**：S1 原寫 `ordersA.expectStatus`（假設 A 留在列表頁），實際 Pay 是 link、A 已導航到詳情頁 → row 不存在。依 kb #3 修法改為詳情頁直接斷言 `.status-badge`（healer 第 1 輪，locator 類准修）。**已知雷重踩，不需新條目**。
+- **新雷判定**：無符合門檻（反直覺真因／≥2 次）的新雷——kb 檔案不動。
+- **S2 兩勝 = 產品 bug，不入 kb**（kb 收「測試陷阱」，產品缺陷走 issue）：雙重收款 → **issue #6**（`pay_order` TOCTOU ＋ 建 intent 無鎖競爭，R1/R2），依硬規則 0 輪熔斷停手上報、未放寬斷言。backend 修復（兩處 `with_for_update`）後 S2 轉綠。
 
 ## 關卡（e2e-feature 流程的退出條件）
 
