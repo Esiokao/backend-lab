@@ -48,6 +48,7 @@ description: |
 1. 跑草稿：`pnpm --dir e2e exec playwright test --config=playwright.draft.config.ts draft/<file>`
    （或 `pnpm --dir e2e test:draft draft/<file>`；需要 storageState 先跑主 suite `--project=setup`）。
 2. 失敗 → 呼叫 `playwright-healer`（先查 kb 舊雷、給改版裁判建議判定、受三硬規則約束）。
+   **修復上限 3 輪**：同一失敗修 3 輪仍紅 → 停手上報（開 issue），交回人，不准繼續試。
 3. **退出條件**：草稿連跑 3 次 3/3 綠 ＋ `pnpm --dir e2e lint:spec` 0 違規。
    任何一次紅 = 當 flake 開 issue 追根因，禁 skip／retry-until-green。
 

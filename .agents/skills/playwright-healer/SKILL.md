@@ -27,6 +27,8 @@ description: |
    - `疑似` → 證據不足 → 一律當疑似 bug（Rule 3）
    **判定拿不準 = 當疑似 bug 停手**。裁判是 AI 建議，最終由人拍板；不准為了讓測試變綠而選擇寬鬆判定。
 6. **Code Remediation & Verification**: Fix the POM/spec, then re-run and verify 3/3 consecutive green runs. Never use `networkidle` or `test.fixme()`/`test.skip()` to hide flakes.
+7. **修復上限（Day15「自我修復最多 3 次」＋ Day19「修不好＝達上限回報人」）**：同一個失敗**最多修 3 輪**；3 輪後仍紅 → **停手上報**：開 issue 記錄「症狀＋已嘗試的修法＋trace」，交回人——不准繼續試、不准重試到綠。
+8. **額外標記（Day15）**：診斷中發現頁面文案/功能與 test-plan 或既有規格**不符但不阻斷本測試**的（例如過期文案、規格沒更新）→ 額外標記回報，不自行判定對錯。
 7. **知識庫收尾（必做）**：本次診斷結束時——
    - 有新雷（症狀與真因不一致的案例）→ **起草**一條 qa-kb 條目（症狀／初判／真因／修法）貼給人看，**人拍板後才寫入** `docs/qa-kb.md`；
    - 無新雷 → 只回報「已查 kb，無新雷」，**不改檔案**。
