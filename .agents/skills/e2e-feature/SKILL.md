@@ -1,0 +1,96 @@
+---
+name: e2e-feature
+description: |
+  六階段 E2E 開發閉環編排：丟一句「有這個新功能」，從立項→探索產 test-plan→產 spec→修復→知識庫→轉交獨立審查→轉正，产出 test case 與可 commit 的程式碼。
+  Use when 使用者宣告一個新功能/改動需要 E2E 覆蓋（例如「用 e2e-feature，新功能是 F5d 雙分頁競爭」），要 agent 自己走完整條流程直到 spec 產出。
+---
+
+# E2E Feature 開發閉環（編排 skill）
+
+把 `docs/e2e-coverage-matrix.md` 的一條未測 feature，走完六階段，產出**通過全部關卡的 test case 與 spec**。
+本 skill 是流程本體：它按序呼叫既有 skill，並在兩個閘門停下來等人。
+
+## 硬規則（全程適用，不可跳過）
+
+1. **兩個閘門不可跳**：test-plan 未經人核可，不准產 spec；`e2e-review` 未 Pass ＋人拍板，不准轉正。
+2. **轉正前產物只進 `e2e/draft/`**（gitignore）；`tests/` 永遠只存在通過全部關卡的 spec。
+3. **轉正三條件缺一不可**：連跑 3/3 綠 ＋ `lint:spec` 0 違規 ＋ review Pass。
+4. **知識庫必查必寫**：動手前查 `docs/qa-kb.md` 舊雷；新雷起條目**人拍板後才入庫**。
+5. 沿用 `.agents/skills/e2e-team/SKILL.md` 的 `## 硬規則` 三條（改版才修 locator／行為對不上停手上報／拿不準當疑似 bug）與寫法鐵律。
+6. 憑證不進 context：全程禁讀 `.env` / `.env.prod`（qa-guards 會擋）。
+7. **責任終點 = 轉正 commit**。不開 PR、不 merge、不劃矩陣——那是人拍板後的事。
+
+## Workflow
+
+### 階段 1：立項（矩陣是唯一入口）
+
+1. 讀 `.agents/skills/e2e-team/SKILL.md`（硬規則＋寫法鐵律）與 `docs/qa-kb.md`（踩雷紀錄）。
+2. 讀 `docs/e2e-coverage-matrix.md`，找到目標 feature：
+   - 已是 `✓` → 停，回報「已覆蓋」，問使用者是否為新改動需要重測；
+   - 矩陣沒有這一列 → 補一列（e2e 欄打 `✗`），併入閘門 1 一起核可；
+   - `✗` → 繼續。
+
+### 階段 2：計畫＋探索
+
+1. 呼叫 `playwright-planner` skill：探索頁面（accessibility tree）、設計場景，產出
+   `e2e/specs/test-plan-<feature>.md`（場景＋每條的 Critical Points）。
+2. ⛔ **閘門 1**：停下，把 test-plan（與新補的矩陣列）交給使用者核可。
+   **未核可不准進階段 3。**
+
+### 階段 3：產腳本（草稿區）
+
+1. 核可後呼叫 `playwright-generator` skill，輸入 test-plan。
+2. **產物只寫進 `e2e/draft/`**：spec 與 POM 草稿都放這裡（此階段覆寫 generator 內
+   「直接寫 tests/」的預設——那是轉正後的位置）。
+
+### 階段 4：草稿驗證＋自我修復
+
+1. 跑草稿：`pnpm --dir e2e exec playwright test --config=playwright.draft.config.ts draft/<file>`
+   （或 `pnpm --dir e2e test:draft draft/<file>`；需要 storageState 先跑主 suite `--project=setup`）。
+2. 失敗 → 呼叫 `playwright-healer`（先查 kb 舊雷、給改版裁判建議判定、受三硬規則約束）。
+3. **退出條件**：草稿連跑 3 次 3/3 綠 ＋ `pnpm --dir e2e lint:spec` 0 違規。
+   任何一次紅 = 當 flake 開 issue 追根因，禁 skip／retry-until-green。
+
+### 階段 5：知識庫
+
+1. 確認診斷過程已查 `docs/qa-kb.md`（沒查先補查）。
+2. 有新雷（症狀與真因不一致）→ 起草 qa-kb 條目（症狀／初判／真因／修法）→
+   ⛔ 停下給人看，**拍板後才寫入** `docs/qa-kb.md`。
+3. 無新雷 → 不改 kb 檔案。
+4. 無論有無新雷，把查/寫結果記在 test-plan 末尾新增的 `## kb 查閱紀錄` 一節。
+
+### ⛔ 門門 2：獨立審查（唯一不能自動走的交接）
+
+停下，回報：
+
+> spec 完成：草稿 3/3 綠、lint 0 違規、kb 已查寫。
+> 請**開新 session** 跑 `e2e-review`（提供：`e2e/draft/` 的 spec、`e2e/specs/test-plan-*.md`、
+> 本次 diff 路徑），Pass 後回來告訴我。
+
+審查必須是沒看過本對話的乾淨 session（Day 7：AI 審自己永遠說對）。
+**review Pass ＋ 人拍板前，不准進階段 6。**
+
+### 階段 6：轉正（收到 Pass ＋拍板後才執行）
+
+1. 搬檔：draft spec → `e2e/tests/<guest|shopper|admin|all>/`，POM → `e2e/tests/pages/`；刪掉 draft 副本。
+2. 搬移後在正式區重跑：`pnpm --dir e2e exec playwright test tests/<role>/<file>`，連跑 3 次 3/3 綠。
+3. `pnpm --dir e2e lint:spec` 再確認 0 違規。
+4. Commit（spec＋POM＋test-plan＋qa-kb 若有更新），訊息例：
+   `test(e2e): <feature> journey (coverage matrix)`。
+5. 回報後續（人的動作）：push／開 PR → CI `e2e` job 綠 → merge → 矩陣打勾劃掉。
+
+## 驗收標準
+
+- [ ] `e2e/specs/test-plan-<feature>.md` 存在且經閘門 1 核可
+- [ ] spec 在正確身份目錄、重用 POM、正式區 3/3 綠（搬移後重跑的紀錄）
+- [ ] `pnpm --dir e2e lint:spec` 0 違規
+- [ ] test-plan 有 `## kb 查閱紀錄`；新雷（若有）已入庫且經人拍板
+- [ ] `e2e-review` Pass（新 session）＋人拍板紀錄
+- [ ] 轉正 commit 存在；未開 PR、未 merge、未劃矩陣
+
+## 範例
+
+> 「用 e2e-feature，新功能是 F5d 雙分頁競爭（矩陣第 18 列）」
+
+→ 立項 → planner → ⛔「test-plan 在這，請核可」→ generator（draft）→ 3/3＋lint → kb →
+⛔「請開新 session 跑 e2e-review」→ 收到 Pass → 轉正 commit → 回報「剩 PR/CI/merge/劃矩陣由你拍板」。
