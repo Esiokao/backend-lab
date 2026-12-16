@@ -22,3 +22,9 @@
 - **初判**：以為頁面沒載入或訂單未出現。
 - **真因**：`Pay order {id}` 是導向訂單詳情頁 `?pay=1` 的 `<a role="link">`，開啟彈窗後 URL 已切換至詳情頁（見 F5b/F5c 試點）。
 - **修法**：使用 `getByRole('link', { name: 'Pay order ${orderId}' })`，並在詳情頁直接斷言 `page.locator('.status-badge')`。
+
+### 4. `[notifications]` Worker 報 `LookupError: Order not found` 是 e2e 清庫連動，非 bug
+- **症狀**：notifications worker log 反覆出現 `LookupError: Order not found: {id}`，對應 outbox 事件重試後標 `failed`（dead-letter），Redis 裡堆積失敗 job。
+- **初判**：疑似訂單被誤刪或 worker 查錯 DB，想開 issue 修。
+- **真因**：`e2e/cleanup.sql` 刪 `users` → 訂單 `ON DELETE CASCADE` 消失，但同交易寫入的 `order_created` outbox 事件還在 → worker 找不到 referent。屬設計內止損：dispatcher 重試 10 次（`MAX_DISPATCH_ATTEMPTS`）後 dead-letter，通知對已刪訂單本來就該放棄（2026-12-16 確認 pending=0）。
+- **修法**：不修——確認事件已 dead-letter 即可；只有「事件一直 pending／重撈不進 dead-letter」才是真毒丸（見第 1 條）。
