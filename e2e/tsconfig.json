@@ -11,5 +11,10 @@
     "esModuleInterop": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["tests/**/*.ts", "playwright.config.ts"]
+  "include": [
+    "tests/**/*.ts",
+    "draft/**/*.ts",
+    "playwright.config.ts",
+    "playwright.draft.config.ts"
+  ]
 }

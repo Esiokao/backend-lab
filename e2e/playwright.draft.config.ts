@@ -15,5 +15,6 @@ export default defineConfig({
   ...base,
   testDir: './draft',
   reporter: [['list']],
-  projects: [{ name: 'draft', testMatch: /.*/ }]
+  // 只收 spec 檔——`/.*/` 會把 README.md 也當測試檔載入直接炸。
+  projects: [{ name: 'draft', testMatch: /.*\.spec\.ts$/ }]
 })

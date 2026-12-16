@@ -6,6 +6,8 @@
     "test": "playwright test",
     "lint": "eslint .",
     "lint:spec": "node scripts/lint-spec.mjs",
+    "check:spec": "pnpm lint:spec && pnpm lint",
+    "probe": "node scripts/probe-page.mjs",
     "test:draft": "playwright test --config=playwright.draft.config.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
