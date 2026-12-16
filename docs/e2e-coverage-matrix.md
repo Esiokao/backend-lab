@@ -13,8 +13,8 @@
 | F3 | 訂單列表（會員） | ✓ | ✓ orders | 部分 | |
 | F4 | 建立訂單（原子扣庫存） | ✓ | ✓ concurrent-order（race） | 部分 | e2e 為 Promise.all 賽跑，非 Barrier 級 |
 | F5 | 訂單詳情 / 取消 / 過期防禦 | ✓ | ✓ cancel-order | 部分 | 過期 worker 有 pytest |
-| F5b | **付款失敗 → 重試** | ✓ decline journey | **✗** | — | ← **下一條**（provider decline → unpaid → retry → paid） |
-| F5c | **訂單詳情 Pay strip** | —（無後端新邏輯） | **✗** | — | ← PayOrderModal 三步，2026-11-19 修復後未測 |
+| F5b | **付款失敗 → 重試** | ✓ decline journey | **✓** `payment-retry` | — | provider decline → unpaid → retry → paid |
+| F5c | **訂單詳情 Pay strip** | —（無後端新邏輯） | **✓** `payment-retry` | — | PayOrderModal 三步，已補齊 |
 | F5d | **雙分頁競爭（同訂單）** | ✓（intent 失效鏈） | **✗** | — | ← 兩 context 範例：notification-bell |
 | F6 | API 健康監控 | ✓ | — | — | admin UI 旅程無 e2e |
 | F7 | 改密碼撤銷全 session | ✓ | ✗ | — | pytest 已釘；e2e 可選 |
