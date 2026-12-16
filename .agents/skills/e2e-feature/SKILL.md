@@ -32,7 +32,7 @@ description: |
 
 ### 階段 2：計畫＋探索
 
-1. 呼叫 `playwright-planner` skill：探索頁面（accessibility tree）、設計場景，產出
+1. 呼叫 `playwright-planner` skill（以**資深 QA 架構師**角色）：探索頁面、產出 Verification Matrix（含 Clarify 反問與分層派工）及詳細場景，寫入
    `e2e/specs/test-plan-<feature>.md`（場景＋每條的 Critical Points）。
 2. ⛔ **閘門 1**：停下，把 test-plan（與新補的矩陣列）交給使用者核可。
    **未核可不准進階段 3。**
@@ -60,15 +60,12 @@ description: |
 3. 無新雷 → 不改 kb 檔案。
 4. 無論有無新雷，把查/寫結果記在 test-plan 末尾新增的 `## kb 查閱紀錄` 一節。
 
-### ⛔ 門門 2：獨立審查（唯一不能自動走的交接）
+### ⛔ 閘門 2：獨立審查（零信任把關）
 
-停下，回報：
+使用獨立乾淨 context（新 session 或隔離 `subagent`，以**獨立 E2E Reviewer** 角色、不帶 authoring 對話歷史）執行 `e2e-review`。
+為兼顧零信任品質與速度，審查員**只須親自讀取** `e2e-review/SKILL.md`、`docs/qa-kb.md`、`e2e/specs/test-plan-*.md`、`e2e/draft/` spec（或 diff），並親手執行 `pnpm --dir e2e check:spec`（不翻無關檔案、不重跑 Playwright）。
 
-> spec 完成：草稿 3/3 綠、lint 0 違規、kb 已查寫。
-> 請**開新 session** 跑 `e2e-review`（提供：`e2e/draft/` 的 spec、`e2e/specs/test-plan-*.md`、
-> 本次 diff 路徑），Pass 後回來告訴我。
-
-審查必須是沒看過本對話的乾淨 session（Day 7：AI 審自己永遠說對）。
+收到 Pass ＋ 唱反調報告後呈現給人拍板。
 **review Pass ＋ 人拍板前，不准進階段 6。**
 
 ### 階段 6：轉正（收到 Pass ＋拍板後才執行）
