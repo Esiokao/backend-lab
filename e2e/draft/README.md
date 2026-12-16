@@ -25,5 +25,7 @@ pnpm --dir e2e exec playwright test --config=playwright.draft.config.ts draft/<�
 1. 草稿連跑 3 次 3/3 綠
 2. `pnpm --dir e2e lint:spec` 0 違規
 3. `e2e-review` 獨立審查 Pass ＋ 人拍板
+4. 全套 `pnpm --dir e2e test` 綠（抓「改共用 POM 連累其他 spec」——POM 進版控不能 drop，
+   只有全套抓得到；全套只在轉正前跑，草稿期迭代不跑）
 
-過了才把檔搬進 `tests/<身份目錄>/`（POM 搬進 `tests/pages/`），搬完重跑 3/3 再 commit。
+過了才把檔搬進 `tests/<身份目錄>/`（POM 搬進 `tests/pages/`），搬完重跑 3/3 ＋全套再 commit。

@@ -14,7 +14,7 @@ description: |
 
 1. **兩個閘門不可跳**：test-plan 未經人核可，不准產 spec；`e2e-review` 未 Pass ＋人拍板，不准轉正。
 2. **轉正前產物只進 `e2e/draft/`**（gitignore）；`tests/` 永遠只存在通過全部關卡的 spec。
-3. **轉正三條件缺一不可**：連跑 3/3 綠 ＋ `lint:spec` 0 違規 ＋ review Pass。
+3. **轉正四條件缺一不可**：連跑 3/3 綠 ＋ `lint:spec` 0 違規 ＋ review Pass ＋ **全套綠**（`pnpm --dir e2e test`，含 setup）。全套只在轉正前跑——草稿期迭代照樣只跑草稿 3/3，不為此付全套成本；全套是為了在轉正前抓到「改共用 POM 連累其他 spec」（POM 進版控不能 drop，只有全套抓得到）。
 4. **知識庫必查必寫**：動手前查 `docs/qa-kb.md` 舊雷；新雷起條目**人拍板後才入庫**。
 5. 沿用 `.agents/skills/e2e-team/SKILL.md` 的 `## 硬規則` 三條（改版才修 locator／行為對不上停手上報／拿不準當疑似 bug）與寫法鐵律。
 6. 憑證不進 context：全程禁讀 `.env` / `.env.prod`（qa-guards 會擋）。
@@ -75,15 +75,17 @@ description: |
 
 1. 搬檔：draft spec → `e2e/tests/<guest|shopper|admin|all>/`，POM → `e2e/tests/pages/`；刪掉 draft 副本。
 2. 搬移後在正式區重跑：`pnpm --dir e2e exec playwright test tests/<role>/<file>`，連跑 3 次 3/3 綠。
-3. `pnpm --dir e2e lint:spec` 再確認 0 違規。
-4. Commit（spec＋POM＋test-plan＋qa-kb 若有更新），訊息例：
+3. **全套綠**：`pnpm --dir e2e test`（四條件之一——尤其本次轉正有動過 `tests/pages/` 時，這是抓「改共用 POM 連累其他 spec」的唯一關卡）。
+4. `pnpm --dir e2e lint:spec` 再確認 0 違規。
+5. Commit（spec＋POM＋test-plan＋qa-kb 若有更新），訊息例：
    `test(e2e): <feature> journey (coverage matrix)`。
-5. 回報後續（人的動作）：push／開 PR → CI `e2e` job 綠 → merge → 矩陣打勾劃掉。
+6. 回報後續（人的動作）：push／開 PR → CI `e2e` job 綠 → merge → 矩陣打勾劃掉。
 
 ## 驗收標準
 
 - [ ] `e2e/specs/test-plan-<feature>.md` 存在且經閘門 1 核可
 - [ ] spec 在正確身份目錄、重用 POM、正式區 3/3 綠（搬移後重跑的紀錄）
+- [ ] 全套 `pnpm --dir e2e test` 綠（轉正四條件之一）
 - [ ] `pnpm --dir e2e lint:spec` 0 違規
 - [ ] test-plan 有 `## kb 查閱紀錄`；新雷（若有）已入庫且經人拍板
 - [ ] `e2e-review` Pass（新 session）＋人拍板紀錄
