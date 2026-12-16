@@ -33,7 +33,8 @@ const infra = [
 const testing = [
   ["Backend", "pytest — 325 tests (unit · integration · concurrency race · migration drift)"],
   ["Contract", "OpenAPI response gates + Schemathesis fuzzing (24 real 500s found, fixed at the parameter layer)"],
-  ["E2E", "Playwright — 32 journeys (guest / shopper / admin)"],
+  ["E2E", "Playwright — 20 specs · 30 journeys (guest / shopper / admin)"],
+  ["E2E workflow", "L1/L2 triage · ESLint + lint-spec · subagent review · qa-kb"],
   ["Resilience", "network failover · concurrent stock race · payment decline & retry"],
   ["Post-deploy", "5-probe smoke on staging & production (health → Redis → DB queries)"],
   ["Load", "Locust (planned)"],
@@ -81,33 +82,44 @@ const auth = [
       </p>
     </section>
 
-    <div class="grid grid-cols-1 items-start gap-3.5 lg:grid-cols-2">
+    <div class="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-2">
       <section
         v-for="section in [
-          { title: 'Backend', rows: backend },
-          { title: 'Frontend', rows: frontend },
-          { title: 'Auth & security', rows: auth },
-          { title: 'Testing', rows: testing },
-          { title: 'Infrastructure & CI/CD', rows: infra },
+          { title: 'Backend', rows: backend, full: false },
+          { title: 'Frontend', rows: frontend, full: false },
+          { title: 'Auth & security', rows: auth, full: false },
+          { title: 'Testing', rows: testing, full: false },
+          { title: 'Infrastructure & CI/CD', rows: infra, full: true },
         ]"
         :key="section.title"
-        class="overflow-hidden rounded-xl border border-line bg-card"
+        :class="[
+          'flex flex-col overflow-hidden rounded-xl border border-line bg-card',
+          section.full ? 'lg:col-span-2' : '',
+        ]"
       >
         <div class="border-b border-line-soft px-[23px] py-4">
           <h2 class="m-0 text-[15px] font-semibold text-ink-strong">{{ section.title }}</h2>
         </div>
-        <dl class="m-0 px-[23px] py-2">
+        <dl
+          :class="[
+            'm-0 flex-1 px-[23px] py-2',
+            section.full ? 'lg:grid lg:grid-cols-2 lg:gap-x-10' : '',
+          ]"
+        >
           <div
             v-for="row in section.rows"
             :key="row[0]"
-            class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 border-b border-line-soft py-3 last:border-b-0"
+            :class="[
+              'flex items-baseline justify-between gap-6 border-b border-line-soft py-3',
+              section.full ? 'last:border-b-0 lg:last:border-b' : 'last:border-b-0',
+            ]"
           >
             <dt
-              class="text-[10px] font-bold uppercase tracking-[0.1em] text-ink-faint"
+              class="shrink-0 text-[10px] font-bold uppercase tracking-[0.1em] text-ink-faint"
             >
               {{ row[0] }}
             </dt>
-            <dd class="m-0 text-right text-[12.5px] font-semibold break-all text-ink">
+            <dd class="m-0 min-w-0 text-right text-[12.5px] font-semibold leading-snug break-words text-ink">
               {{ row[1] }}
             </dd>
           </div>

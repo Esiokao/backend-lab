@@ -26,7 +26,10 @@ export default defineConfig({
     // staging 用自簽憑證時也跑得動
     ignoreHTTPSErrors: true,
     screenshot: 'only-on-failure',
-    trace: 'retain-on-failure'
+    trace: 'retain-on-failure',
+    // 失敗留影（Agentic Testing 閉環三件套補齊第三件；trace 已含重放，
+    // video 是給「不開 trace 工具直接看」的場景）。
+    video: 'retain-on-failure'
   },
   projects: [
     // ① setup project：最先跑，身份 project 都 dependencies 它

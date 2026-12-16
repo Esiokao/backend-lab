@@ -37,10 +37,19 @@ router = APIRouter(
 
 
 def _get_own_unpaid_order(session, order_id: int, current_user) -> Order:
-    """owner only + 必須是未付款狀態——intent 與 pay 端點共用的守門。"""
-    stmt = select(Order).where(
-        Order.id == order_id,
-        Order.user_id == current_user.id,
+    """owner only + 必須是未付款狀態——intent 與 pay 端點共用的守門。
+
+    FOR UPDATE（issue #6 R1）：序列化同一訂單的併發 intent 建立。無鎖時，
+    兩個併發請求的「作廢舊 pending」UPDATE 都在對方 INSERT commit 前執行、
+    雙雙撲空 → 同一訂單兩個 pending intent 共存 → provider 對兩邊都放行。
+    """
+    stmt = (
+        select(Order)
+        .where(
+            Order.id == order_id,
+            Order.user_id == current_user.id,
+        )
+        .with_for_update()
     )
     order = session.execute(stmt).scalar_one_or_none()
 

@@ -25,12 +25,14 @@ pythonpath = ["."]
 testpaths = ["tests"]
 markers = [
     "deployment: tests that run against a deployed environment",
+    "pbt: property-based tests (hypothesis)",
 ]
 
 [dependency-groups]
 dev = [
     "allure-pytest>=2.16.2",
     "httpx2>=2.13.0",
+    "hypothesis>=6.168.5",
     "locust>=2.46.0",
     "pyrefly>=1.4.1",
     "pytest>=9.1.1",

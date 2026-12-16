@@ -5,7 +5,7 @@ import playwright from 'eslint-plugin-playwright'
 export default tseslint.config(
   // Playwright discipline: these rules codify the repo's flaky-test policy.
   {
-    files: ['tests/**/*.ts'],
+    files: ['tests/**/*.ts', 'draft/**/*.ts'],
     plugins: { playwright },
     rules: {
       'playwright/no-wait-for-timeout': 'error',
@@ -17,7 +17,12 @@ export default tseslint.config(
   },
   // Type-aware rules (no-floating-promises) need project info.
   {
-    files: ['tests/**/*.ts', 'playwright.config.ts'],
+    files: [
+      'tests/**/*.ts',
+      'draft/**/*.ts',
+      'playwright.config.ts',
+      'playwright.draft.config.ts'
+    ],
     languageOptions: {
       parser: tseslint.parser,
       parserOptions: {

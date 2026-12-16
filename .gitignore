@@ -12,10 +12,10 @@ certs/*.key
 docs/PRD.md
 
 # 本地工具狀態（CLI symlink / impeccable 決策頁 runtime）
-# .agents/skills/ 內容一律由 skills CLI 依 skills-lock.json 重裝，不入版控
+# .agents/skills/ 自 2026-12-16 起入版控：本地撰寫的測試 skills（e2e-feature 等）
+# 是流程資產，不能只存在本機；skills-lock.json 仍是遠端安裝 skill 的重裝清單。
 .claude/
 .impeccable/questions/
-.agents/skills/
 
 # GUI 測試截圖（僅本地測試產物）
 gui-test-screenshots/
@@ -32,6 +32,10 @@ docker-compose.override.yml
 
 # demo 影片/一次性工作檔（不進 repo）
 e2e/demo-out/
+
+# E2E 草稿區（Day 18：試錯產物不進版控，3/3綠+lint+review 過才轉正進 tests/）
+e2e/draft/*
+!e2e/draft/README.md
 .coverage
 e2e/results/
 

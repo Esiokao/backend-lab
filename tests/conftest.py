@@ -62,14 +62,16 @@ def clear_rate_limit():
         yield
         return
 
+    # count=1000：SCAN 預設 COUNT=10 要對整個 keyspace 走幾千個小批次
+    # （dev Redis 曾積 5 萬 key → 每支測試前後各 ~3.5s，全套 41 分鐘）。
     # 測試開始前清除 rate limit keys。
-    for key in redis_client.scan_iter(match="rate_limit:*"):
+    for key in redis_client.scan_iter(match="rate_limit:*", count=1000):
         redis_client.delete(key)
 
     yield
 
     # 測試結束後清除 rate limit keys。
-    for key in redis_client.scan_iter(match="rate_limit:*"):
+    for key in redis_client.scan_iter(match="rate_limit:*", count=1000):
         redis_client.delete(key)
 
 

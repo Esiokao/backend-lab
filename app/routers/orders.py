@@ -209,9 +209,17 @@ def pay_order(
     session: DbSession,
 ):
     # 只允許付款自己的訂單。
-    stmt = select(Order).where(
-        Order.id == order_id,
-        Order.user_id == current_user.id,
+    # FOR UPDATE（issue #6 R2）：把「查 unpaid → 驗收據 → 寫 paid」整段變成
+    # 臨界區。無鎖的 check-then-write 讓併發付款都讀到 unpaid → 雙重收款
+    # （F5d e2e 實測：同單 2ms 內兩筆 /pay 都回 200）。鎖會握到下方 commit；
+    # 第二筆請求在此阻塞，拿到鎖後重讀到 paid → 走 400。
+    stmt = (
+        select(Order)
+        .where(
+            Order.id == order_id,
+            Order.user_id == current_user.id,
+        )
+        .with_for_update()
     )
     result = session.execute(stmt)
     order = result.scalar_one_or_none()

@@ -5,7 +5,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from app.core.rq_publisher import TASK_REGISTRY, RQPublisher
+from app.core.rq_publisher import FAILURE_TTL_SECONDS, TASK_REGISTRY, RQPublisher
 from app.core.task_queue import get_task_publisher
 
 
@@ -36,6 +36,8 @@ def test_enqueue_registered_task():
     queue.enqueue.assert_called_once_with(
         task_path,
         kwargs={"payload": {"order_id": 42}},
+        # 失敗結果必須帶 TTL，否則 rq:results 永久滲留 Redis。
+        failure_ttl=FAILURE_TTL_SECONDS,
     )
 
     # 回傳 RQ 的 job id。
