@@ -10,13 +10,19 @@
     "cleanup": "docker compose -f ../compose.yaml exec -T postgres psql -U admin -d backend_lab -f - < cleanup.sql"
   },
   "devDependencies": {
+    "@ai-sdk/openai-compatible": "^3.0.106",
+    "@e2e-dev/core": "^0.26.1",
+    "@e2e-dev/web": "^0.17.2",
     "@playwright/test": "^1.66.0",
     "@types/node": "^26.6.5",
+    "ai": "^7.1.7",
+    "e2e": "^0.26.1",
     "eslint": "^10.13.0",
     "eslint-plugin-playwright": "^2.12.1",
     "prettier": "^3.9.10",
     "typescript": "^5.9.3",
-    "typescript-eslint": "^8.72.1"
+    "typescript-eslint": "^8.72.1",
+    "zod": "^4.6.7"
   },
   "packageManager": "pnpm@10.28.1"
 }
