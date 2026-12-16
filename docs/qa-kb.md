@@ -15,3 +15,9 @@
 - **初判**：網路已靜止，頁面應該已穩定。
 - **真因**：Vue/SPA 在 API 回應後仍有非同步 re-render，且背景輪詢/SSE 會干擾 `networkidle` 判定（見 `git log 37b6c09 / fe47e81`）。
 - **修法**：改用明確的 `page.waitForResponse()` 搭配語意化 locator 的 web-first assertion（`await expect(locator).toBeVisible()`）。
+
+### 3. `/app/orders` 的 Pay 按鈕實為 `link`（導向 `/app/orders/{id}?pay=1`）
+- **症狀**：在 `OrdersPage` 表格列用 `getByRole('button', { name: /^Pay$/i })` 找不到元素；且進入付款彈窗後，`.status-badge` 不在 `<tr>` 內。
+- **初判**：以為頁面沒載入或訂單未出現。
+- **真因**：`Pay order {id}` 是導向訂單詳情頁 `?pay=1` 的 `<a role="link">`，開啟彈窗後 URL 已切換至詳情頁（見 F5b/F5c 試點）。
+- **修法**：使用 `getByRole('link', { name: 'Pay order ${orderId}' })`，並在詳情頁直接斷言 `page.locator('.status-badge')`。
