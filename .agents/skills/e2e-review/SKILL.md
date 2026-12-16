@@ -7,7 +7,7 @@ description: |
 
 # E2E Independent Review
 
-**重要**：此審查須在**沒看過 authoring 對話的新 session** 執行，只提供「這次改動（diff）＋ 規範」。
+**重要**：此審查須在**沒看過 authoring 對話的獨立乾淨 context**（新 session 或隔離 `subagent`）執行，只提供「這次改動（diff）＋ `test-plan` ＋ 規範」。
 
 ## 審查清單
 
@@ -16,7 +16,7 @@ description: |
 3. **是否繞過 POM / 身份目錄**：spec 是否放在正確的 `tests/guest|shopper|admin|all`？是否有裸 `page.locator('#...')`？
 4. **Flaky 風險**：有無硬編碼 `waitForTimeout`、race condition、或依賴前一個測試的殘留狀態？
 5. **憑證與機敏資訊**：diff 內是否有密碼明碼、token、或讀取 `.env` / `.env.prod`？
-6. **程式檢查層**：跑 `pnpm --dir e2e lint:spec`，必須 0 違規（本審查是第二層，第一層是腳本）。
+6. **程式檢查層**：確認已通過 `pnpm --dir e2e check:spec`（涵蓋 `lint:spec` ＋ `eslint`，必須 0 違規；AI 審查只聚焦邏輯與 Critical Points，不重複當 linter）。
 7. **kb 草稿（若有）**：authoring session 起草的 `docs/qa-kb.md` 條目是否屬實、該入庫（入庫由人拍板）。
 
 ## 結論格式

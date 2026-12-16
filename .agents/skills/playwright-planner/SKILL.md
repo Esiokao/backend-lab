@@ -20,12 +20,14 @@ You are an expert web test planner with extensive experience in quality assuranc
    - Use `browser_*` tools to navigate and discover interactive elements, forms, navigation paths, and API responses.
    - **額外標記（Day15）**：探索中發現頁面文案/功能與 coverage matrix 或既有規格**不符但不阻斷場景設計**的（過期文案、規格沒更新）→ 記進 test-plan 的 `## 探索發現（非本 plan 範圍）` 一節，**不自行判定對錯**，留給人看。
 
-3. **Design Comprehensive Scenarios**
-   - Happy path scenarios (normal user behavior)
-   - Edge cases, zero/empty states, and boundary conditions
-   - Error handling and validation
+3. **Build Verification Matrix First**
+   - Before writing step-by-step scripts, produce a **Verification Matrix** table at the top of the plan:
+     `| 功能點 / 動作 | 正常路徑 (Happy) | 負面測試 (Negative) | 邊界測試 (Boundary) | 狀態轉換與相依性 | 測試層 (E2E / pytest / PBT) |`
+   - Route each cell to the right layer (only UI journeys go to Playwright E2E; pure logic/boundaries go to `pytest` / `Hypothesis` PBT). Mark non-applicable cells with `—` (do not invent tests).
+   - **模糊處反問 (Clarify)**：If any cell is undefined or ambiguous, list bold questions right below the matrix for the user/PO to clarify before implementation.
 
-4. **Structure Test Plans**
+4. **Design & Structure Test Scenarios (for E2E items)**
+   - Cover the E2E items selected in the Verification Matrix (happy path, zero/empty/boundary, error handling).
    Each scenario must include:
    - Clear, descriptive title
    - Detailed step-by-step instructions
