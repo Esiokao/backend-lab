@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 
-test.describe('F6: API Health monitoring (L1)', () => {
+test.describe('F6: API Health monitoring', () => {
   test('admin views liveness/readiness status and triggers refresh', async ({
     page
   }) => {
@@ -11,9 +11,15 @@ test.describe('F6: API Health monitoring (L1)', () => {
     ).toBeVisible()
 
     const statusRegion = page.getByRole('region', { name: 'API status' })
-    await expect(statusRegion.getByText('Liveness')).toBeVisible()
-    await expect(statusRegion.getByText('Readiness')).toBeVisible()
-    await expect(statusRegion.getByText('Operational').first()).toBeVisible()
+    const livenessCard = statusRegion
+      .getByRole('article')
+      .filter({ hasText: 'Liveness' })
+    const readinessCard = statusRegion
+      .getByRole('article')
+      .filter({ hasText: 'Readiness' })
+
+    await expect(livenessCard).toContainText('Operational')
+    await expect(readinessCard).toContainText('Operational')
 
     const healthRes = page.waitForResponse(
       (res) =>
@@ -27,5 +33,8 @@ test.describe('F6: API Health monitoring (L1)', () => {
     await page.getByRole('button', { name: 'Refresh' }).click()
     expect((await healthRes).status()).toBe(200)
     expect((await readyRes).status()).toBe(200)
+
+    await expect(livenessCard).toContainText('Operational')
+    await expect(readinessCard).toContainText('Operational')
   })
 })

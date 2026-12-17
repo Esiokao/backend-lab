@@ -12,8 +12,8 @@ description: |
 
 ## 硬規則（全程適用，不可跳過）
 
-1. **L1 / L2 風險分流（與兩個閘門）**：
-   - **L1 Fast-track**（單純 UI 顯示、靜態查詢、無狀態切換、低風險補測）：免閘門 1、免獨立 `e2e-review`，靠 `pnpm --dir e2e check:spec` 0 違規＋正式區 `3/3` 綠把關，完成後可直接轉正。
+1. **L1 / L2 風險分流（獨立審查不跳過）**：
+   - **L1 Fast-track**（單純 UI 顯示、靜態查詢、無狀態切換、低風險補測）：免閘門 1，但**仍須通過閘門 2（獨立 E2E Reviewer 對抗審查）**、草稿 `3/3` 綠＋`check:spec` 0 違規，始得轉正。
    - **L2 Full-track**（金流、權限、併發、狀態機、或影響範圍不確定者）：`test-plan` 未經人核可，不准產 spec；`e2e-review` 未 Pass ＋人拍板，不准轉正。
 2. **轉正前產物只進 `e2e/draft/`**（gitignore）；`tests/` 永遠只存在通過全部關卡的 spec。
 3. **轉正四條件缺一不可**：連跑 3/3 綠 ＋ `lint:spec` 0 違規 ＋ review Pass ＋ **全套綠**（`pnpm --dir e2e test`，含 setup）。全套只在轉正前跑——草稿期迭代照樣只跑草稿 3/3，不為此付全套成本；全套是為了在轉正前抓到「改共用 POM 連累其他 spec」（POM 進版控不能 drop，只有全套抓得到）。
@@ -63,10 +63,9 @@ description: |
 3. 無新雷 → 不改 kb 檔案。
 4. 無論有無新雷，把查/寫結果記在 test-plan 末尾新增的 `## kb 查閱紀錄` 一節。
 
-### ⛔ 閘門 2：獨立審查（L2 必經，L1 跳過）
+### ⛔ 閘門 2：獨立對抗審查（L1 / L2 一律必經）
 
-**L1**：跳過此閘門，直接進階段 6。
-**L2**：使用獨立乾淨 context（新 session 或隔離 `subagent`，以**獨立 E2E Reviewer** 角色、不帶 authoring 對話歷史）執行 `e2e-review`。
+使用獨立乾淨 context（新 session 或隔離 `subagent`，以**獨立 E2E Reviewer** 角色、不帶 authoring 對話歷史）執行 `e2e-review`。
 為兼顧零信任品質與速度，審查員**只須親自讀取** `e2e-review/SKILL.md`、`docs/qa-kb.md`、`e2e/specs/test-plan-*.md`、`e2e/draft/` spec（或 diff），並親手執行 `pnpm --dir e2e check:spec`（不翻無關檔案、不重跑 Playwright）。
 
 收到 Pass ＋ 唱反調報告後呈現給人拍板。
