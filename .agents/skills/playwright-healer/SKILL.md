@@ -21,7 +21,7 @@ description: |
    - **僅 Locator 找不到 / 時序 race** → 才進入下方 Root Cause Analysis 與修復。
 4. **Root Cause Analysis** (apply `e2e-team` Hard Rules):
    - **Rule 1**: Only fix locators if the UI changed (element moved/renamed/extra step), and attach trace/snapshot evidence.
-   - **Rule 2**: If application behavior does not match expected behavior, **STOP, report, and open a GitHub issue**—do NOT relax assertions to pass.
+   - **Rule 2**: If application behavior does not match expected behavior, **STOP, report, and open a GitHub issue** following `.github/ISSUE_TEMPLATE/bug-report.md` (標題、步驟、預期 vs 實際 diff、環境資訊、截圖/錄影/trace)—do NOT relax assertions to pass.
    - **Rule 3**: When unsure whether it's a test issue or a product bug, treat it as a suspected bug.
 5. **改版裁判（建議判定，不是裁決）**：診斷時比對 `docs/qa-kb.md` 與近期 UI 改版紀錄，對每次失敗給出**建議判定**並附證據：
    - `改版` → 元素搬家/改名/多一步 → 可修 locator（Rule 1，附 trace）
