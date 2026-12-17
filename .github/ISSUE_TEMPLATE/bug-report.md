@@ -34,3 +34,8 @@ labels: bug
 ## 5. 截圖 / 錄影 / Trace 證據
 - **截圖 / 錄影**：
 - **Trace / Console / Network 關鍵錯誤**：
+
+## 6. Human 把關決策
+- [ ] **修產品 Bug**（交由開發修復並補回歸測試）
+- [ ] **UI 改版**（授權更新 locator / test-plan）
+- [ ] **誤報 / 環境問題**（關閉並記錄原因）
