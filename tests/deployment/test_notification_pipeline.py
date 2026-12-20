@@ -27,9 +27,18 @@ BASE = os.environ.get("DEPLOY_BASE_URL", "")
 PROBE_TITLE_PREFIX = "[deploy-probe]"
 
 
+def _tls_verify() -> bool:
+    """預設驗證 TLS 憑證；僅自簽憑證環境（staging）明確以 DEPLOY_TLS_VERIFY=false 關閉。"""
+    return os.environ.get("DEPLOY_TLS_VERIFY", "true").strip().lower() not in (
+        "0",
+        "false",
+        "no",
+    )
+
+
 def _session() -> httpx.Client:
     """登入探針 admin，回傳帶 cookie 的 session。"""
-    s = httpx.Client(verify=False, follow_redirects=True)
+    s = httpx.Client(verify=_tls_verify(), follow_redirects=True)
     r = s.post(
         f"{BASE}/api/login",
         json={

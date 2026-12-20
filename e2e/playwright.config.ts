@@ -17,7 +17,9 @@ export default defineConfig({
   testDir: './tests',
   timeout: 30_000,
   expect: { timeout: 5_000 },
-  retries: process.env.CI ? 2 : 0,
+  // 嚴禁在 CI 默默 retry-until-green（AGENTS.md #1）：flake 一律視為未診斷 bug，
+  // 必須直接紅燈並進根因追查（而非被重試吞掉）。
+  retries: 0,
   // junit 落 results/e2e.xml——CI Summary 的 e2e 行靠它；junit 的 outputFile
   // 只能從 config 給（CLI --reporter 給不了路徑，env var 這版不支援）。
   reporter: [['list'], ['junit', { outputFile: 'results/e2e.xml' }]],

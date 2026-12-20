@@ -38,6 +38,14 @@ jobs:
       - name: Python type-check (pyrefly)
         run: uv run pyrefly check app
 
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run QA guard unit tests
+        run: node --test scripts/qa-guards.test.ts
+
   changes:
     runs-on: ubuntu-latest
 
@@ -387,15 +395,19 @@ jobs:
         working-directory: e2e
         run: pnpm exec tsc --noEmit
 
-      # 程式檢查層（文章 Day 19 階段 5 第一層）：AI 產物的明文規則檢查，
-      # 零幻覺；放 run前面——lint 紅就不用花時間跑瀏覽器了。
-      - name: Lint spec conventions (lint-spec)
+      # 程式檢查層（對齊 pre-commit 與 e2e-review）：lint:spec + eslint + prettier，
+      # 零幻覺且無法被 --no-verify 繞過；放 run 前面，靜態檢查紅就不浪費時間跑瀏覽器。
+      - name: Check spec conventions and lint (lint-spec + eslint)
         working-directory: e2e
-        run: pnpm run lint:spec
+        run: pnpm run check:spec
+
+      - name: Check e2e formatting (prettier)
+        working-directory: e2e
+        run: pnpm run format:check
 
       - name: Run e2e journeys
         working-directory: e2e
-        # 退出碼是唯一真判決（retries 會讓 junit 的 errors>0）——狀態另存給 Summary。
+        # retries=0（AGENTS.md #1 禁 retry-until-green）；仍存退出碼給 Summary 使用。
         run: |
           if pnpm exec playwright test; then
             echo PASS > results/status.txt

@@ -178,8 +178,23 @@ jobs:
           # Runner 上的暫存檔不再需要。
           rm -f .env.prod
 
+      # 部署前先記錄目前線上執行的 image tag，供 post-deploy 驗證失敗時自動回滾。
+      - name: Capture previous deployed image tag
+        id: prev_image
+        run: |
+          PREV_TAG=$(ssh $SSH_OPTS "$DEPLOY_USER@$DEPLOY_HOST" \
+            "cd '$DEPLOY_DIR' 2>/dev/null || exit 0; \
+             CID=\$(docker compose --env-file .env.prod -f compose.prod.yaml ps -q api 2>/dev/null || true); \
+             if [ -n \"\$CID\" ]; then \
+               IMG=\$(docker inspect \"\$CID\" --format='{{.Config.Image}}' 2>/dev/null || true); \
+               case \"\$IMG\" in *:*) printf '%s' \"\${IMG##*:}\" ;; esac; \
+             fi")
+          echo "Previous image tag: ${PREV_TAG:-<none>}"
+          echo "tag=$PREV_TAG" >> "$GITHUB_OUTPUT"
+
       # 使用 .env.prod 中的 IMAGE_TAG 部署 immutable image。
       - name: Deploy application
+        id: deploy_app
         timeout-minutes: 5
         run: |
           timeout 4m ssh $SSH_OPTS \
@@ -249,11 +264,32 @@ jobs:
           ssh $SSH_OPTS "$DEPLOY_USER@$DEPLOY_HOST" \
             "cd '$DEPLOY_DIR' && docker compose --env-file .env.prod -f compose.prod.yaml exec -T postgres psql -U admin -d backend_lab -c \"UPDATE users SET role='admin' WHERE email='$PROBE_EMAIL';\""
 
-      # 執行 deployment smoke tests。
+      # 執行 deployment smoke tests（staging 使用自簽憑證，顯式關閉 TLS 驗證）。
       - name: Post-deploy smoke test
         env:
           DEPLOY_BASE_URL: https://${{ vars.DEPLOY_HOST }}
+          DEPLOY_TLS_VERIFY: "false"
           DEPLOY_PROBE_EMAIL: deploy-probe@esiokao.shop
           DEPLOY_PROBE_PASSWORD: ${{ secrets.DEPLOY_PROBE_PASSWORD }}
         run: |
           uv run pytest tests/deployment -m deployment --confcutdir=tests/deployment
+
+      # 部署後驗證失敗時自動回滾至部署前記錄的上一版 image tag。
+      - name: Rollback on verification failure
+        if: >-
+          failure() &&
+          steps.deploy_app.outcome != 'skipped' &&
+          steps.prev_image.outputs.tag != '' &&
+          steps.prev_image.outputs.tag != env.IMAGE_TAG
+        timeout-minutes: 5
+        env:
+          PREV_IMAGE_TAG: ${{ steps.prev_image.outputs.tag }}
+        run: |
+          echo "$PREV_IMAGE_TAG" | grep -Eq '^[A-Za-z0-9._-]+$'
+          echo "Post-deploy verification failed; rolling back staging to $PREV_IMAGE_TAG"
+          timeout 4m ssh $SSH_OPTS \
+            "$DEPLOY_USER@$DEPLOY_HOST" \
+            "cd '$DEPLOY_DIR' && \
+             sed -i 's|^IMAGE_TAG=.*|IMAGE_TAG=$PREV_IMAGE_TAG|' .env.prod && \
+             timeout 2m docker compose --env-file .env.prod -f compose.prod.yaml pull && \
+             timeout 2m docker compose --env-file .env.prod -f compose.prod.yaml up -d"

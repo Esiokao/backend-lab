@@ -163,9 +163,24 @@ jobs:
           # Runner 上的暫存檔不再需要。
           rm -f .env.prod
 
+      # 部署前先記錄目前線上執行的 image tag，供 post-deploy 驗證失敗時自動回滾。
+      - name: Capture previous deployed image tag
+        id: prev_image
+        run: |
+          PREV_TAG=$(ssh $SSH_OPTS "$DEPLOY_USER@$DEPLOY_HOST" \
+            "cd '$DEPLOY_DIR' 2>/dev/null || exit 0; \
+             CID=\$(docker compose --env-file .env.prod -f compose.prod.yaml ps -q api 2>/dev/null || true); \
+             if [ -n \"\$CID\" ]; then \
+               IMG=\$(docker inspect \"\$CID\" --format='{{.Config.Image}}' 2>/dev/null || true); \
+               case \"\$IMG\" in *:*) printf '%s' \"\${IMG##*:}\" ;; esac; \
+             fi")
+          echo "Previous image tag: ${PREV_TAG:-<none>}"
+          echo "tag=$PREV_TAG" >> "$GITHUB_OUTPUT"
+
       # 使用 .env.prod 中的 IMAGE_TAG 部署 immutable image。
       # t3.micro 拉新 image 較慢，timeout 放寬到 6m。
       - name: Deploy application
+        id: deploy_app
         timeout-minutes: 7
         run: |
           timeout 6m ssh $SSH_OPTS \
@@ -223,12 +238,34 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked --all-groups
 
-      # 執行 deployment smoke tests（runner 連 Tailscale，可直接打 EC2 的 ts.net 網址）。
+      # 執行 deployment smoke tests（AWS 使用 tailscale Let's Encrypt 憑證，強制開啟 TLS 驗證）。
       - name: Post-deploy smoke test
         env:
           DEPLOY_BASE_URL: https://${{ vars.DEPLOY_HOST_AWS }}
+          DEPLOY_TLS_VERIFY: "true"
         run: |
           uv run pytest tests/deployment -m deployment --confcutdir=tests/deployment
+
+      # 非同步管線深探針（免登入版，避開 prod Turnstile 限制）：
+      # 1. 確認 4 個背景 worker 容器皆處於 running 狀態（排除 crash-loop / exited）。
+      # 2. 確認 notification_outbox 無卡住超過 5 分鐘的 pending 事件（抓出靜默毒丸或 dispatcher 停擺）。
+      - name: Verify async workers and outbox health
+        timeout-minutes: 1
+        run: |
+          timeout 45s ssh $SSH_OPTS \
+            "$DEPLOY_USER@$DEPLOY_HOST" \
+            "cd '$DEPLOY_DIR' && \
+             for svc in dispatcher notifications-worker fulfillment-worker order-expiry-worker; do \
+               CID=\$(docker compose --env-file .env.prod -f compose.prod.yaml ps -q \"\$svc\"); \
+               test -n \"\$CID\" || { echo \"Missing container: \$svc\"; exit 1; }; \
+               STATE=\$(docker inspect \"\$CID\" --format='{{.State.Status}}'); \
+               echo \"\$svc -> \$STATE\"; \
+               test \"\$STATE\" = 'running' || exit 1; \
+             done && \
+             STUCK=\$(docker compose --env-file .env.prod -f compose.prod.yaml exec -T postgres \
+               psql -U admin -d backend_lab -tAc \"SELECT count(*) FROM notification_outbox WHERE status = 'pending' AND created_at < NOW() - INTERVAL '5 minutes';\") && \
+             echo \"Stuck outbox pending (>5m): \$STUCK\" && \
+             test \"\$STUCK\" = '0'"
 
       # 公共入口驗證：demo 域名（Cloudflare 橘雲代理）必須回 200，
       # 這是訪客與作品集實際走的入口——ts.net 只服務 tailnet 內部。
@@ -239,3 +276,23 @@ jobs:
             --output /dev/null --write-out \
             'public https://esiokao.shop -> HTTP %{http_code}\n' \
             https://esiokao.shop | grep -q "HTTP 200"
+
+      # 部署後驗證失敗時自動回滾至部署前記錄的上一版 image tag。
+      - name: Rollback on verification failure
+        if: >-
+          failure() &&
+          steps.deploy_app.outcome != 'skipped' &&
+          steps.prev_image.outputs.tag != '' &&
+          steps.prev_image.outputs.tag != env.IMAGE_TAG
+        timeout-minutes: 7
+        env:
+          PREV_IMAGE_TAG: ${{ steps.prev_image.outputs.tag }}
+        run: |
+          echo "$PREV_IMAGE_TAG" | grep -Eq '^[A-Za-z0-9._-]+$'
+          echo "Post-deploy verification failed; rolling back AWS production to $PREV_IMAGE_TAG"
+          timeout 6m ssh $SSH_OPTS \
+            "$DEPLOY_USER@$DEPLOY_HOST" \
+            "cd '$DEPLOY_DIR' && \
+             sed -i 's|^IMAGE_TAG=.*|IMAGE_TAG=$PREV_IMAGE_TAG|' .env.prod && \
+             timeout 3m docker compose --env-file .env.prod -f compose.prod.yaml pull && \
+             timeout 3m docker compose --env-file .env.prod -f compose.prod.yaml up -d"

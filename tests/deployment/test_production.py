@@ -12,13 +12,22 @@ pytestmark = pytest.mark.skipif(
 )
 
 
+def _tls_verify() -> bool:
+    """預設驗證 TLS 憑證；僅自簽憑證環境（staging）明確以 DEPLOY_TLS_VERIFY=false 關閉。"""
+    return os.environ.get("DEPLOY_TLS_VERIFY", "true").strip().lower() not in (
+        "0",
+        "false",
+        "no",
+    )
+
+
 @pytest.mark.deployment
 def test_health():
     base_url = os.environ["DEPLOY_BASE_URL"]
 
     response = httpx.get(
         f"{base_url}/health",
-        verify=False,
+        verify=_tls_verify(),
         timeout=10,
     )
 
@@ -32,7 +41,7 @@ def test_ready():
 
     response = httpx.get(
         f"{base_url}/ready",
-        verify=False,
+        verify=_tls_verify(),
         timeout=10,
     )
 
@@ -47,7 +56,7 @@ def test_home_serves_html():
 
     response = httpx.get(
         base_url,
-        verify=False,
+        verify=_tls_verify(),
         timeout=10,
     )
 
@@ -68,7 +77,7 @@ def test_login_reaches_redis():
     response = httpx.post(
         f"{base_url}/api/login",
         json={"email": "smoke-probe@example.com", "password": "wrong-password-123"},
-        verify=False,
+        verify=_tls_verify(),
         timeout=10,
     )
 
@@ -88,7 +97,7 @@ def test_products_list():
 
     response = httpx.get(
         f"{base_url}/api/products",
-        verify=False,
+        verify=_tls_verify(),
         timeout=10,
     )
 
