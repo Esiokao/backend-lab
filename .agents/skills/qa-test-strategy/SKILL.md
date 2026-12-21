@@ -5,7 +5,7 @@ description: Use when a feature, bug fix, API, UI journey, data change, or integ
 
 # Risk-based test strategy
 
-Use this skill to decide **what needs testing and why** before deciding how many test cases to write. It is a test-planning skill, not a test runner and not a replacement for `test-driven-development`, `security-and-hardening`, `systematic-debugging`, `verification-before-completion`, or `pstack-workflow`.
+Use this skill to decide **what needs testing and why** before deciding how many test cases to write. It is a test-planning skill, not a test runner and not a replacement for `test-driven-development`, `security-and-hardening`, `systematic-debugging`, or `verification-before-completion`.
 
 ## The output contract
 
@@ -163,7 +163,6 @@ After producing the matrix:
 - use `test-driven-development` to write each new behavior test RED first;
 - use `security-and-hardening` for threat modeling and abuse cases;
 - use `systematic-debugging` for an existing failure or flaky test;
-- use `pstack-workflow` to maintain the broader evidence and review gates;
 - use `verification-before-completion` before claiming tests or coverage pass.
 
 A matrix is not a test result. Every claimed pass still needs fresh command output, exit code, and an applicable verifier.

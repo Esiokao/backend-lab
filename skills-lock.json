@@ -1,12 +1,6 @@
 {
   "version": 2,
   "skills": {
-    "ask-matt": {
-      "source": "mattpocock/skills",
-      "sourceType": "github",
-      "skillPath": "skills/engineering/ask-matt/SKILL.md",
-      "computedHash": "7478d83b3abbc490b705a279d2f00c4831351474373fe0449f45bf3a1c205db1"
-    },
     "code-review": {
       "source": "mattpocock/skills",
       "sourceType": "github",
