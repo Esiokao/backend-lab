@@ -1,6 +1,6 @@
 import type { E2EConfig } from 'e2e'
 import { web } from '@e2e-dev/web'
-import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
+import { createGoogleGenerativeAI } from '@ai-sdk/google'
 
 try {
   process.loadEnvFile('.env.e2e')
@@ -8,10 +8,8 @@ try {
   // .env.e2e is optional (e.g. in CI where env vars are injected directly)
 }
 
-const nvidia = createOpenAICompatible({
-  name: 'nvidia',
-  baseURL: 'https://integrate.api.nvidia.com/v1',
-  apiKey: process.env.NVIDIA_API_KEY
+const google = createGoogleGenerativeAI({
+  apiKey: process.env.GOOGLE_GENERATIVE_AI_API_KEY ?? process.env.GEMINI_API_KEY
 })
 
 export default {
@@ -22,7 +20,14 @@ export default {
   trace: 'retain-on-failure',
   agents: {
     default: {
-      model: nvidia(process.env.E2E_MODEL ?? 'meta/llama-3.3-70b-instruct'),
+      model: google(process.env.E2E_MODEL ?? 'gemini-helium'),
+      providerOptions: {
+        google: {
+          thinkingConfig: {
+            thinkingLevel: 'low'
+          }
+        }
+      },
       system: 'You are a thorough QA agent. Verify every outcome.'
     }
   },
