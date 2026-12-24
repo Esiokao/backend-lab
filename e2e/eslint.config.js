@@ -20,6 +20,7 @@ export default tseslint.config(
     files: [
       'tests/**/*.ts',
       'draft/**/*.ts',
+      'bombadil/**/*.ts',
       'playwright.config.ts',
       'playwright.draft.config.ts',
       'e2e.config.ts'
