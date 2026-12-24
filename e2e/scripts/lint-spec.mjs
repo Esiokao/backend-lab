@@ -96,9 +96,10 @@ function walk(dir, out = []) {
 
 function defaultTargets() {
   return [
-    // 同步納管 Playwright（*.spec.ts）與 Runtime Agentic（*.e2e.ts），
-    // 確保兩種測試軌道都無法繞過憑證、skip/only、硬等與外部 URL 檢查。
+    // 同步納管 Playwright（*.spec.ts）、Runtime Agentic（*.e2e.ts）與 Bombadil（bombadil/*.ts），
+    // 確保所有測試軌道都無法繞過憑證、skip/only、硬等與外部 URL 檢查。
     ...walk(join(E2E_ROOT, 'tests')).filter((f) => /\.(spec|e2e)\.ts$/.test(f)),
+    ...walk(join(E2E_ROOT, 'bombadil')),
     ...walk(join(E2E_ROOT, 'draft')) // 草稿區全部 ts（含非 .spec 命名的試寫腳本）
   ]
 }

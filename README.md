@@ -6,7 +6,7 @@ Full-stack e-commerce application engineered as a **production-grade QA / SDET t
 app/        FastAPI · SQLAlchemy · PostgreSQL · Redis · RQ (outbox + workers)
 alembic/    Database migrations + schema-drift tests
 frontend/   Vue 3 · TypeScript · Vite · Zod · Vitest · pnpm
-e2e/        Playwright (deterministic PR gate) + @e2e-dev/web (runtime agentic E2E)
+e2e/        Playwright (deterministic PR gate) + @e2e-dev/web (runtime agentic E2E) + Bombadil (0-token UI fuzzing)
 nginx/      Same-origin gateway (ADR 0001)
 perf/       k6 (load / spike) + Locust load tests
 .agents/    Authoring-time Agentic QA skills (e2e-feature, planner/generator/healer, review)
@@ -36,7 +36,8 @@ Post-Deploy CD (Staging auto on main · AWS Prod manual approval)
  ├─ Deployment smoke tests (6 tests, lightweight `smoke` dep group) + end-to-end notification probe
  └─ Automatic rollback to previous image tag on any verification failure
 
-Nightly & On-Demand Runtime Agentic E2E (bounded budget · never blocks PR)
+Nightly & On-Demand Exploration (off-peak · never blocks PR)
+ ├─ Bombadil PBT   0-token autonomous UI fuzzing (--swarm, 45s cap / 15s per run) checking JS/HTTP health + 6 domain UI invariants
  ├─ strict-cache   Replays cached agent actions (0 LLM calls; fails with REPLAY_STALE on UI drift)
  ├─ live           Runs @e2e-dev/web semantic journeys (--no-cache, maxSteps/maxModelCalls/maxDuration caps)
  └─ explore        Goal-driven exploratory bug bash (`e2e explore`) with screenshots & structured findings
@@ -93,6 +94,10 @@ cd e2e && pnpm run list:agentic             # list agentic journeys
 cd e2e && pnpm run test:agentic:strict      # replay cache only (0 LLM calls)
 cd e2e && pnpm run test:agentic:live        # live LLM run (--no-cache)
 cd e2e && pnpm run explore:agentic          # exploratory bug bash
+
+# Zero-token UI Property-Based Fuzzing (Linux/macOS; requires full stack)
+cd e2e && pnpm run test:bombadil:smoke      # 15s single setup check
+cd e2e && pnpm run test:bombadil            # 45s --swarm fuzzing campaign (15s/run)
 
 # QA Guard unit tests
 node --test scripts/qa-guards.test.ts

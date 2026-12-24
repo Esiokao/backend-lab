@@ -3,4 +3,5 @@ test-results/
 playwright-report/
 .auth/
 .playwright-cli/
+.bombadil/
 screenshot-*.png

@@ -1,28 +1,37 @@
-name: Agentic E2E (Nightly & On-Demand)
+name: Nightly Exploration (Agentic E2E & Bombadil)
 
-# Runtime Agentic E2E（@e2e-dev/web + agent.act / extract / explore）專用排程工作流程：
-# - 與 PR Gate（test-build-publish.yml 的確定性 Playwright）明確分軌：
-#   PR 跑 0 token、100% 確定性門禁；本流程負責非同步語意回歸與探索式 Bug Bash，不擋 PR。
-# - 三種模式：
+# 非同步離峰探索工作流程（與 PR Gate 的確定性 Playwright 明確分軌，不擋 PR）：
+# - Job 1 — bombadil-ui-fuzz（0 token、純演算法 UI Property-Based Fuzzing）：
+#   使用 @antithesishq/bombadil 自主隨機點擊/輸入/導航，每步驗證 JS/HTTP 健康與
+#   領域 UI 不變量（e2e/bombadil/storefront.bombadil.ts），完全不消耗 LLM 額度。
+# - Job 2 — agentic-e2e（受預算約束的 Runtime LLM Agentic E2E）：
+#   使用 @e2e-dev/web + Gemini 驗證多步驟語意旅程與探索式 Bug Bash：
 #   1. strict-cache：優先重播快取（0 LLM call），UI 漂移才報 REPLAY_STALE。
-#   2. live：無視快取（--no-cache）實打模型，驗證語意可完成性並更新快取。
+#   2. live：無視快取（--no-cache）實打模型，驗證語意可完成性。
 #   3. explore：目標導向探索式測試（e2e explore），輸出結構化 findings 與截圖。
 
 on:
   schedule:
-    # 每日 UTC 19:00（台北時間 03:00）於離峰執行語意回歸。
+    # 每日 UTC 19:00（台北時間 03:00）於離峰同時執行 0-token Bombadil 與語意回歸。
     - cron: "0 19 * * *"
   workflow_dispatch:
     inputs:
       mode:
-        description: "執行模式：strict-cache（重播快取）/ live（即時模型）/ explore（探索式 Bug Bash）"
+        description: "執行模式：all（Bombadil + Agentic live）/ bombadil（0-token UI fuzz）/ live / strict-cache / explore"
         required: true
-        default: "live"
+        default: "all"
         type: choice
         options:
-          - strict-cache
+          - all
+          - bombadil
           - live
+          - strict-cache
           - explore
+      bombadil_duration:
+        description: "Bombadil fuzzing 總時長上限（預設 45s / 每輪 15s，約 3 輪）"
+        required: false
+        default: "45s"
+        type: string
       target_url:
         description: "外部目標網址（留空 = 在 runner 上自起本地完整 stack）"
         required: false
@@ -39,13 +48,176 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  bombadil-ui-fuzz:
+    name: Bombadil UI Fuzz (0-token PBT)
+    if: github.event_name == 'schedule' || github.event.inputs.mode == 'all' || github.event.inputs.mode == 'bombadil'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      BOMBADIL_DURATION: ${{ github.event.inputs.bombadil_duration || '45s' }}
+      TARGET_URL: ${{ github.event.inputs.target_url || '' }}
+      DATABASE_URL: postgresql+psycopg://test_user:testuserpass@localhost:5432/backend_lab_test
+      MIGRATION_DATABASE_URL: postgresql+psycopg://admin:adminpass@localhost:5432/backend_lab_test
+      API_DB_USER: test_user
+      API_DB_PASSWORD: testuserpass
+      API_DB_NAME: backend_lab_test
+      TEST_DATABASE_URL: postgresql+psycopg://test_user:testuserpass@localhost:5432/backend_lab_test
+      ADMIN_DATABASE_URL: postgresql://admin:adminpass@localhost:5432/backend_lab
+      TEST_ADMIN_DATABASE_URL: postgresql://admin:adminpass@localhost:5432/backend_lab_test
+      TEST_DATABASE_NAME: backend_lab_test
+      TEST_DATABASE_USER: test_user
+      TEST_DATABASE_PASSWORD: testuserpass
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: adminpass
+      POSTGRES_DB: backend_lab
+      REDIS_HOST: localhost
+      REDIS_PORT: 6379
+      JWT_SECRET: ${{ secrets.JWT_SECRET }}
+      # 放寬 rate limit，讓 Bombadil 高頻探索能深入業務狀態而非被節流擋在門口。
+      DEFAULT_RATE_LIMIT: 500
+      DEFAULT_RATE_LIMIT_WINDOW: 60
+      DEFAULT_MAX_REQUEST_SIZE: 1048576
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Restore TLS private key
+        if: env.TARGET_URL == ''
+        env:
+          TLS_PRIVATE_KEY: ${{ secrets.TLS_PRIVATE_KEY }}
+        run: |
+          printf '%s\n' "$TLS_PRIVATE_KEY" > certs/server.key
+          chmod 600 certs/server.key
+
+      - name: Setup uv
+        if: env.TARGET_URL == ''
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Start local backend stack
+        if: env.TARGET_URL == ''
+        run: |
+          docker compose up -d postgres redis
+          sh scripts/wait_for.sh 60 2 \
+            "docker compose logs --no-color postgres redis" \
+            'docker compose exec -T postgres pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+            'docker compose exec -T redis redis-cli ping | grep -q PONG'
+          uv run python scripts/setup_test_db.py
+          uv run alembic upgrade head
+          docker compose exec -T postgres psql -U admin -d "$TEST_DATABASE_NAME" -f - < e2e/seed.sql
+          docker compose up -d dispatcher notifications-worker api
+          sh scripts/wait_for.sh 30 2 "docker compose logs --no-color api" 'curl --silent --output /dev/null --max-time 3 http://localhost:8000/health'
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: |
+            frontend/pnpm-lock.yaml
+            e2e/pnpm-lock.yaml
+
+      - name: Start local Vite frontend
+        if: env.TARGET_URL == ''
+        working-directory: frontend
+        run: |
+          pnpm install --frozen-lockfile
+          nohup pnpm run dev -- --port 5173 > /tmp/vite.log 2>&1 &
+          sh ../scripts/wait_for.sh 30 2 "cat /tmp/vite.log" 'curl --silent --output /dev/null --max-time 3 http://localhost:5173/'
+
+      - name: Install e2e dependencies
+        working-directory: e2e
+        run: pnpm install --frozen-lockfile
+
+      - name: Run static checks on Bombadil spec
+        working-directory: e2e
+        run: |
+          pnpm exec tsc --noEmit
+          pnpm run check:spec
+
+      - name: Run Bombadil UI fuzzing campaign
+        id: bombadil
+        working-directory: e2e
+        env:
+          TARGET_BASE_URL: ${{ env.TARGET_URL || 'http://localhost:5173' }}
+        run: |
+          mkdir -p .bombadil
+          set +e
+          pnpm exec bombadil browser fuzz \
+            --headless \
+            --no-sandbox \
+            --swarm \
+            --time-limit-fuzz "$BOMBADIL_DURATION" \
+            --time-limit-run 15s \
+            --exit-on-violation \
+            --output-path .bombadil/fuzz.bin \
+            --output-path-overwrite \
+            "$TARGET_BASE_URL" \
+            bombadil/storefront.bombadil.ts \
+            2>&1 | tee .bombadil/run.log
+          EXIT_CODE=${PIPESTATUS[0]}
+          set -e
+          echo "exit_code=$EXIT_CODE" >> "$GITHUB_OUTPUT"
+          exit "$EXIT_CODE"
+
+      - name: Append Bombadil summary
+        if: always()
+        continue-on-error: true
+        working-directory: e2e
+        run: |
+          CODE="${{ steps.bombadil.outputs.exit_code }}"
+          TRACE_COUNT=$(find .bombadil -maxdepth 1 -name 'fuzz*.bin' 2>/dev/null | wc -l | tr -d ' ')
+          case "$CODE" in
+            0) STATUS="PASSED (0 violations)" ;;
+            2) STATUS="FAILED (property violation detected — inspect trace artifact)" ;;
+            *) STATUS="ERROR (exit code ${CODE:-unknown})" ;;
+          esac
+          {
+            echo "## Bombadil UI Fuzzing (0-token PBT)"
+            echo ""
+            echo "- **Status**: ${STATUS}"
+            echo "- **Duration cap**: \`${BOMBADIL_DURATION}\` (15s/run, \`--swarm\`)"
+            echo "- **Spec**: \`e2e/bombadil/storefront.bombadil.ts\`"
+            echo "- **Trace files**: ${TRACE_COUNT}"
+            echo ""
+            if [ -f .bombadil/run.log ]; then
+              echo "### Tail of run log"
+              echo '```text'
+              tail -n 30 .bombadil/run.log
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Bombadil traces
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bombadil-ui-fuzz
+          path: e2e/.bombadil
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Stop Docker Compose
+        if: always() && env.TARGET_URL == ''
+        run: docker compose down
+
   agentic-e2e:
+    name: Agentic E2E (Bounded LLM)
+    if: github.event_name == 'schedule' || github.event.inputs.mode != 'bombadil'
     runs-on: ubuntu-latest
     # 整體硬性逾時（雙重護欄：config maxDuration=5m + job timeout=15m）
     timeout-minutes: 15
 
     env:
-      MODE: ${{ github.event.inputs.mode || 'live' }}
+      MODE: ${{ (github.event_name == 'schedule' || github.event.inputs.mode == 'all') && 'live' || github.event.inputs.mode }}
       TARGET_URL: ${{ github.event.inputs.target_url || '' }}
       EXPLORE_GOAL: ${{ github.event.inputs.explore_goal || 'Explore storefront browsing, cart, and checkout like a first-time shopper and report broken states or misleading UI.' }}
       DATABASE_URL: postgresql+psycopg://test_user:testuserpass@localhost:5432/backend_lab_test
@@ -116,7 +288,7 @@ jobs:
           uv run python scripts/setup_test_db.py
           uv run alembic upgrade head
           docker compose exec -T postgres psql -U admin -d "$TEST_DATABASE_NAME" -f - < e2e/seed.sql
-          docker compose up -d dispatcher notifications-worker api nginx
+          docker compose up -d dispatcher notifications-worker api
           sh scripts/wait_for.sh 30 2 "docker compose logs --no-color api" 'curl --silent --output /dev/null --max-time 3 http://localhost:8000/health'
 
       - name: Setup pnpm
