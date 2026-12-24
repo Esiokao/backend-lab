@@ -27,7 +27,9 @@ describe("qa-guards matchGuard", () => {
     const blockedBash = [
       "cat .env",
       "cat .env.prod",
+      "cat e2e/.env.e2e",
       "grep SECRET .env",
+      "grep GEMINI_API_KEY e2e/.env.e2e",
       "head -n 5 .env",
       "tail .env.prod",
       "less .env",
@@ -41,7 +43,7 @@ describe("qa-guards matchGuard", () => {
       });
     }
 
-    for (const filePath of [".env", ".env.prod", "backend/.env"]) {
+    for (const filePath of [".env", ".env.prod", "backend/.env", "e2e/.env.e2e"]) {
       it(`blocks read tool: ${filePath}`, () => {
         const reason = matchGuard("read", { path: filePath });
         assert.ok(reason, `Expected read "${filePath}" to be blocked`);
@@ -84,9 +86,10 @@ describe("qa-guards matchGuard", () => {
       });
     }
 
-    it("allows reading normal source files", () => {
-      const reason = matchGuard("read", { path: "src/app.ts" });
-      assert.equal(reason, null);
+    it("allows reading normal source files and .env.example", () => {
+      assert.equal(matchGuard("read", { path: "src/app.ts" }), null);
+      assert.equal(matchGuard("read", { path: ".env.example" }), null);
+      assert.equal(matchGuard("bash", { command: "cat .env.example" }), null);
     });
   });
 });

@@ -15,8 +15,8 @@ description: |
 2. **是否踩 `docs/qa-kb.md` 舊雷**：是否出現已知反模式（如 `networkidle`、隱藏的 poison pill、未檢查零值/空狀態）？
 3. **是否繞過 POM / 身份目錄**：spec 是否放在正確的 `tests/guest|shopper|admin|all`？是否有裸 `page.locator('#...')`？
 4. **Flaky 風險**：有無硬編碼 `waitForTimeout`、race condition、或依賴前一個測試的殘留狀態？
-5. **憑證與機敏資訊**：diff 內是否有密碼明碼、token、或讀取 `.env` / `.env.prod`？
-6. **程式檢查層**：確認已通過 `pnpm --dir e2e check:spec`（涵蓋 `lint:spec` ＋ `eslint`，必須 0 違規；AI 審查只聚焦邏輯與 Critical Points，不重複當 linter）。
+5. **憑證與機敏資訊**：diff 內是否有密碼明碼、token、或讀取 `.env` / `.env.prod` / `.env.e2e`？（`*.e2e.ts` 須改用 `secrets.get(...)`）
+6. **程式檢查層與 Agentic 護欄**：確認已通過 `pnpm --dir e2e check:spec`（涵蓋 `lint:spec` ＋ `eslint`，同時掃描 `*.spec.ts` 與 `*.e2e.ts`，必須 0 違規）；若含 `*.e2e.ts` 或 `e2e.config.ts`，額外確認 `retries: 0`、動態參數包 `unique()`、以及 `maxSteps`/`maxModelCalls`/`maxDuration` 預算上限未遭移除。
 7. **kb 草稿（若有）**：authoring session 起草的 `docs/qa-kb.md` 條目是否屬實、該入庫（入庫由人拍板）。
 
 ## 結論格式

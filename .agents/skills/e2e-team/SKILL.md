@@ -35,6 +35,16 @@ description: |
 - **結束必寫**：發現新雷（症狀與真因不一致）→ 起草條目給人看，**人拍板後才寫入**；無新雷 → 只回報「已查 kb，無新雷」，不改檔案。
 - kb 條目格式：症狀／初判／真因／修法。機敏留白：合約、法務、個資、密碼不進庫。
 
+## Runtime Agentic E2E（`*.e2e.ts`）雙軌規則
+
+- **明確分軌**：PR Gate 只跑 0 token、100% 確定性的 Playwright（`*.spec.ts`）；Runtime Agentic E2E（`@e2e-dev/web` 的 `*.e2e.ts` 與 `e2e explore`）只走夜間／手動排程（`.github/workflows/agentic-e2e-nightly.yml`），不擋 PR。
+- **反 Flake 紀律一致**：`e2e.config.ts` 與 `playwright.config.ts` 同樣維持 `retries: 0` 與 `video: 'retain-on-failure'`，嚴禁在 CI 設 retry 掩蓋問題。
+- **憑證與 Replay Cache 規範**：
+  - 測試密碼一律透過 `e2e.config.ts` 的 `secrets`（`SecretProvider`）注入並在測試內以 `secrets.get(...)` 傳入 `params`，嚴禁明碼寫死。
+  - 每次執行會變動的參數（如帶 timestamp 的 email）必須用 `unique(...)` 包裝，且指令內使用 `{placeholder}`，否則 replay cache 永遠無法命中。
+- **硬性成本護欄**：`e2e.config.ts` 與單步 `agent.act` 必設 `maxDuration`、`maxSteps`、`maxModelCalls`、`maxInputTokens` 上限，避免模型迴圈燒費。
+- **同享靜態檢查層**：`lint-spec.mjs`、`tsc --noEmit`、`eslint` 同時納管 `*.e2e.ts` 與 `e2e.config.ts`；新增或修改後必跑 `pnpm --dir e2e run check:spec && pnpm --dir e2e run list:agentic`。
+
 ## 驗收標準
 
 - Spec 位於正確的身份目錄（`tests/guest|shopper|admin|all`）。
