@@ -20,9 +20,9 @@ const DESTRUCTIVE_PATTERNS = [
 ]
 
 const CREDENTIAL_BASH_PATTERN =
-  /\b(cat|grep|head|tail|less|more|sed|awk)\b[^\n]*(\.env(?:\.prod)?(?:\s|$|["']))/
+  /\b(cat|grep|head|tail|less|more|sed|awk)\b[^\n]*(\.env(?:\.(?:prod|e2e))?(?:\s|$|["']))/
 
-const CREDENTIAL_PATH_PATTERN = /(^|[\\/])\.env(\.prod)?$/
+const CREDENTIAL_PATH_PATTERN = /(^|[\\/])\.env(\.(prod|e2e))?$/
 
 const EXTERNAL_WRITE_PATTERN =
   /\bcurl\b[^\n]*\s-X\s+(POST|PUT|DELETE|PATCH)\b/i
@@ -60,7 +60,7 @@ export function matchGuard(toolName, input) {
     }
 
     if (CREDENTIAL_BASH_PATTERN.test(cmd)) {
-      return `偵測到讀取憑證檔（.env / .env.prod）的指令，只可回報檔案是否存在。${SUFFIX}`
+      return `偵測到讀取憑證檔（.env / .env.prod / .env.e2e）的指令，只可回報檔案是否存在。${SUFFIX}`
     }
 
     if (EXTERNAL_WRITE_PATTERN.test(cmd)) {

@@ -14,6 +14,14 @@ Guidance for AI agents working in this repo.
    (e.g., restock with zero followers). Error paths get the same coverage
    as happy paths.
 
+## CI/CD & verification conventions
+
+1. **Single required check (`CI Gate`)**: `main` branch protection requires only `CI Gate`. Keep `paths-filter` `unknown` exclusions updated when adding non-runtime top-level directories (`.agents/`, `.pi/`, `perf/`, docs) so doc/skill edits do not trigger full test suites.
+2. **Explicit readiness waits in CI**: Any CI job starting PostgreSQL/Redis via Docker Compose must wait with `scripts/wait_for.sh` before running `setup_test_db.py` or migrations.
+3. **Lightweight CD smoke deps**: Deployment smoke workflows install only the `smoke` dependency group (`uv sync --locked --no-install-project --only-group smoke`). Running `tests/deployment/` unit tests locally without `DATABASE_URL` requires `--confcutdir=tests/deployment`.
+4. **Provider-named API secrets**: Name external LLM secrets after the issuing provider (e.g., `GEMINI_API_KEY`, matching `e2e/.env.e2e` and `e2e/e2e.config.ts`) rather than generic names like `E2E_API_KEY`, so rotation and billing ownership stay unambiguous.
+5. **Fresh worktree pre-commit**: Never bypass pre-commit with `--no-verify`; in a fresh worktree where `e2e/` hooks fail with missing binaries, run `pnpm --dir e2e install --frozen-lockfile` first.
+
 ## Agent skills
 
 ### Issue tracker
