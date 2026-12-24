@@ -46,42 +46,17 @@ jobs:
         with:
           ref: ${{ github.sha }}
 
-      # 連接 GitHub-hosted runner 到 Tailscale network（與 staging 同一把 key）。
-      - name: Connect to Tailscale
-        uses: tailscale/github-action@v4
+      # 連線至 Tailscale、設定 EC2 SSH 金鑰與主機金鑰 pinning 並驗證連線。
+      - name: Setup Tailscale and SSH
+        uses: ./.github/actions/setup-deploy-ssh
         with:
-          authkey: ${{ secrets.TAILSCALE_AUTH_KEY }}
-
-      # 確認 EC2 可以連線（走 Tailscale IP）。
-      - name: Check deployment server
-        run: ping -c 3 "$DEPLOY_HOST"
-
-      # 建立 SSH private key（EC2 keypair 的 .pem，存成 DEPLOY_SSH_KEY_AWS）。
-      - name: Setup SSH key
-        env:
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY_AWS }}
-        run: |
-          mkdir -p ~/.ssh
-          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/backend_lab_deploy_aws
-          chmod 600 ~/.ssh/backend_lab_deploy_aws
-
-      # 主機金鑰 pinning：連線前把 EC2 的 host key 寫進 known_hosts。
-      # 金鑰來源：ssh-keyscan backend-lab.tail7626a9.ts.net（EC2 換機時需更新此 Secret）。
-      - name: Pin deployment server host key
-        env:
-          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS_AWS }}
-        run: |
-          mkdir -p ~/.ssh
-          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          chmod 644 ~/.ssh/known_hosts
-
-      # 確認 SSH 可以登入 EC2。
-      - name: Check SSH connection
-        timeout-minutes: 1
-        run: |
-          timeout 60s ssh $SSH_OPTS \
-            "$DEPLOY_USER@$DEPLOY_HOST" \
-            "echo SSH_OK"
+          tailscale_auth_key: ${{ secrets.TAILSCALE_AUTH_KEY }}
+          deploy_host: ${{ env.DEPLOY_HOST }}
+          deploy_user: ${{ env.DEPLOY_USER }}
+          ssh_private_key: ${{ secrets.DEPLOY_SSH_KEY_AWS }}
+          known_hosts: ${{ secrets.DEPLOY_KNOWN_HOSTS_AWS }}
+          key_path: ~/.ssh/backend_lab_deploy_aws
+          ssh_opts: ${{ env.SSH_OPTS }}
 
       # 建立 deployment workspace。
       # certs/ 由 tailscale cert + ts-cert-renew.timer 管理，這裡只確保存在。
@@ -193,50 +168,24 @@ jobs:
              --env-file .env.prod \
              -f compose.prod.yaml up -d"
 
-      # 確認 production containers 狀態。
-      - name: Verify deployment
-        timeout-minutes: 1
-        run: |
-          timeout 45s ssh $SSH_OPTS \
-            "$DEPLOY_USER@$DEPLOY_HOST" \
-            "cd '$DEPLOY_DIR' && \
-             timeout 20s docker compose \
-             --env-file .env.prod \
-             -f compose.prod.yaml ps"
+      # 驗證容器狀態、前後端 immutable image 版本，以及 4 個背景 worker 與 outbox 健康度。
+      - name: Verify deployed stack
+        uses: ./.github/actions/verify-deployed-stack
+        with:
+          deploy_host: ${{ env.DEPLOY_HOST }}
+          deploy_user: ${{ env.DEPLOY_USER }}
+          deploy_dir: ${{ env.DEPLOY_DIR }}
+          ssh_opts: ${{ env.SSH_OPTS }}
+          image_tag: ${{ env.IMAGE_TAG }}
 
-      # 確認 Production 實際使用這次部署的 image。
-      - name: Verify deployed image
-        run: |
-          ssh $SSH_OPTS \
-            "$DEPLOY_USER@$DEPLOY_HOST" \
-            "cd '$DEPLOY_DIR' && \
-             EXPECTED_IMAGE='ghcr.io/esiokao/backend-lab:$IMAGE_TAG' && \
-             CONTAINER_ID=\$(docker compose \
-               --env-file .env.prod \
-               -f compose.prod.yaml \
-               ps -q api) && \
-             test -n \"\$CONTAINER_ID\" && \
-             ACTUAL_IMAGE=\$(docker inspect \
-               \"\$CONTAINER_ID\" \
-               --format='{{.Config.Image}}') && \
-             echo \"Expected image: \$EXPECTED_IMAGE\" && \
-             echo \"Actual image:   \$ACTUAL_IMAGE\" && \
-             test \"\$ACTUAL_IMAGE\" = \"\$EXPECTED_IMAGE\""
-
-      # Frontend image 與 backend 同 sha——部署機上也要對稱驗證。
-      - name: Verify deployed frontend image
-        run: |
-          ssh $SSH_OPTS             "$DEPLOY_USER@$DEPLOY_HOST"             "cd '$DEPLOY_DIR' &&              EXPECTED_IMAGE='ghcr.io/esiokao/backend-lab-frontend:$IMAGE_TAG' &&              CONTAINER_ID=\$(docker compose                --env-file .env.prod                -f compose.prod.yaml                ps -q frontend) &&              test -n \"\$CONTAINER_ID\" &&              ACTUAL_IMAGE=\$(docker inspect                \"\$CONTAINER_ID\"                --format='{{.Config.Image}}') &&              echo \"Expected image: \$EXPECTED_IMAGE\" &&              echo \"Actual image:   \$ACTUAL_IMAGE\" &&              test \"\$ACTUAL_IMAGE\" = \"\$EXPECTED_IMAGE\""
-
-      # 在 deployment server 上安裝 uv 與 dependencies。
+      # 只裝 smoke 輕量依賴（httpx + pytest），不下載整包 dev 工具。
       - name: Install uv
         uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
 
-      # 安裝 dependencies。
-      - name: Install dependencies
-        run: uv sync --locked --all-groups
+      - name: Install smoke test dependencies
+        run: uv sync --locked --no-install-project --only-group smoke
 
       # 執行 deployment smoke tests（AWS 使用 tailscale Let's Encrypt 憑證，強制開啟 TLS 驗證）。
       - name: Post-deploy smoke test
@@ -244,28 +193,7 @@ jobs:
           DEPLOY_BASE_URL: https://${{ vars.DEPLOY_HOST_AWS }}
           DEPLOY_TLS_VERIFY: "true"
         run: |
-          uv run pytest tests/deployment -m deployment --confcutdir=tests/deployment
-
-      # 非同步管線深探針（免登入版，避開 prod Turnstile 限制）：
-      # 1. 確認 4 個背景 worker 容器皆處於 running 狀態（排除 crash-loop / exited）。
-      # 2. 確認 notification_outbox 無卡住超過 5 分鐘的 pending 事件（抓出靜默毒丸或 dispatcher 停擺）。
-      - name: Verify async workers and outbox health
-        timeout-minutes: 1
-        run: |
-          timeout 45s ssh $SSH_OPTS \
-            "$DEPLOY_USER@$DEPLOY_HOST" \
-            "cd '$DEPLOY_DIR' && \
-             for svc in dispatcher notifications-worker fulfillment-worker order-expiry-worker; do \
-               CID=\$(docker compose --env-file .env.prod -f compose.prod.yaml ps -q \"\$svc\"); \
-               test -n \"\$CID\" || { echo \"Missing container: \$svc\"; exit 1; }; \
-               STATE=\$(docker inspect \"\$CID\" --format='{{.State.Status}}'); \
-               echo \"\$svc -> \$STATE\"; \
-               test \"\$STATE\" = 'running' || exit 1; \
-             done && \
-             STUCK=\$(docker compose --env-file .env.prod -f compose.prod.yaml exec -T postgres \
-               psql -U admin -d backend_lab -tAc \"SELECT count(*) FROM notification_outbox WHERE status = 'pending' AND created_at < NOW() - INTERVAL '5 minutes';\") && \
-             echo \"Stuck outbox pending (>5m): \$STUCK\" && \
-             test \"\$STUCK\" = '0'"
+          uv run --no-sync pytest tests/deployment -m deployment --confcutdir=tests/deployment
 
       # 公共入口驗證：demo 域名（Cloudflare 橘雲代理）必須回 200，
       # 這是訪客與作品集實際走的入口——ts.net 只服務 tailnet 內部。

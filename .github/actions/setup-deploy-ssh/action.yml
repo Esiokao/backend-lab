@@ -1,0 +1,70 @@
+name: Setup Tailscale and Deploy SSH
+description: Connect GitHub runner to Tailscale, pin SSH host key, install deploy private key, and verify SSH connectivity.
+
+inputs:
+  tailscale_auth_key:
+    description: Tailscale auth key
+    required: true
+  deploy_host:
+    description: Target host (Tailscale IP or MagicDNS name)
+    required: true
+  deploy_user:
+    description: SSH login user
+    required: true
+  ssh_private_key:
+    description: SSH private key contents
+    required: true
+  known_hosts:
+    description: Pinned SSH known_hosts entry
+    required: true
+  key_path:
+    description: Destination path for SSH private key (e.g. ~/.ssh/backend_lab_deploy)
+    required: true
+  ssh_opts:
+    description: Shared SSH options string
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Connect to Tailscale
+      uses: tailscale/github-action@v4
+      with:
+        authkey: ${{ inputs.tailscale_auth_key }}
+
+    - name: Check deployment server
+      shell: bash
+      env:
+        DEPLOY_HOST: ${{ inputs.deploy_host }}
+      run: ping -c 3 "$DEPLOY_HOST"
+
+    - name: Setup SSH key
+      shell: bash
+      env:
+        DEPLOY_SSH_KEY: ${{ inputs.ssh_private_key }}
+        KEY_PATH: ${{ inputs.key_path }}
+      run: |
+        mkdir -p ~/.ssh
+        TARGET_PATH="${KEY_PATH/#\~/$HOME}"
+        printf '%s\n' "$DEPLOY_SSH_KEY" > "$TARGET_PATH"
+        chmod 600 "$TARGET_PATH"
+
+    - name: Pin deployment server host key
+      shell: bash
+      env:
+        DEPLOY_KNOWN_HOSTS: ${{ inputs.known_hosts }}
+      run: |
+        mkdir -p ~/.ssh
+        printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+        chmod 644 ~/.ssh/known_hosts
+
+    - name: Check SSH connection
+      shell: bash
+      env:
+        DEPLOY_HOST: ${{ inputs.deploy_host }}
+        DEPLOY_USER: ${{ inputs.deploy_user }}
+        SSH_OPTS: ${{ inputs.ssh_opts }}
+      run: |
+        timeout 60s ssh $SSH_OPTS \
+          "$DEPLOY_USER@$DEPLOY_HOST" \
+          "echo SSH_OK"
