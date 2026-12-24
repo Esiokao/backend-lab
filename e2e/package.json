@@ -4,6 +4,11 @@
   "type": "module",
   "scripts": {
     "test": "playwright test",
+    "test:agentic": "e2e run",
+    "test:agentic:strict": "e2e run --strict-cache --reporter list,junit,markdown",
+    "test:agentic:live": "e2e run --no-cache --reporter list,junit,markdown",
+    "list:agentic": "e2e list",
+    "explore:agentic": "e2e explore --max-steps 6 --trace on",
     "lint": "eslint .",
     "lint:spec": "node scripts/lint-spec.mjs",
     "check:spec": "pnpm lint:spec && pnpm lint",
