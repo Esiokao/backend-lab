@@ -47,9 +47,12 @@ def _session() -> httpx.Client:
         },
         timeout=10,
     )
-    assert r.status_code in (200, 429), (
-        f"probe login failed: {r.status_code} {r.text[:120]}"
-    )
+    if r.status_code == 429:
+        pytest.fail(
+            f"probe login rate-limited (429): {r.text[:120]} — "
+            "cannot run authenticated notification probe"
+        )
+    assert r.status_code == 200, f"probe login failed: {r.status_code} {r.text[:120]}"
     return s
 
 

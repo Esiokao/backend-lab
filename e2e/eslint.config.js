@@ -21,7 +21,8 @@ export default tseslint.config(
       'tests/**/*.ts',
       'draft/**/*.ts',
       'playwright.config.ts',
-      'playwright.draft.config.ts'
+      'playwright.draft.config.ts',
+      'e2e.config.ts'
     ],
     languageOptions: {
       parser: tseslint.parser,

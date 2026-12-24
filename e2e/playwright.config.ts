@@ -20,9 +20,12 @@ export default defineConfig({
   // 嚴禁在 CI 默默 retry-until-green（AGENTS.md #1）：flake 一律視為未診斷 bug，
   // 必須直接紅燈並進根因追查（而非被重試吞掉）。
   retries: 0,
-  // junit 落 results/e2e.xml——CI Summary 的 e2e 行靠它；junit 的 outputFile
-  // 只能從 config 給（CLI --reporter 給不了路徑，env var 這版不支援）。
-  reporter: [['list'], ['junit', { outputFile: 'results/e2e.xml' }]],
+  // junit 落 results/e2e.xml（CI Summary 用）；html 落 playwright-report（失敗時 CI 上傳檢視）。
+  reporter: [
+    ['list'],
+    ['html', { open: 'never' }],
+    ['junit', { outputFile: 'results/e2e.xml' }]
+  ],
   use: {
     baseURL: process.env.E2E_BASE_URL ?? 'http://localhost:5173',
     // staging 用自簽憑證時也跑得動

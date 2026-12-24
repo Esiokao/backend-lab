@@ -29,6 +29,11 @@ markers = [
 ]
 
 [dependency-groups]
+# CD post-deploy smoke 專用輕量群組：只裝 httpx + pytest，避免部署腳本下載整包 dev 工具。
+smoke = [
+    "httpx>=0.28.1",
+    "pytest>=9.1.1",
+]
 dev = [
     "allure-pytest>=2.16.2",
     "httpx2>=2.13.0",

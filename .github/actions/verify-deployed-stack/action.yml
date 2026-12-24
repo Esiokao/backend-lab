@@ -1,0 +1,89 @@
+name: Verify Deployed Stack
+description: Verify compose containers, immutable backend/frontend image tags, async workers, and outbox health.
+
+inputs:
+  deploy_host:
+    description: Target host
+    required: true
+  deploy_user:
+    description: SSH login user
+    required: true
+  deploy_dir:
+    description: Remote deployment directory
+    required: true
+  ssh_opts:
+    description: Shared SSH options string
+    required: true
+  image_tag:
+    description: Expected GHCR immutable image tag
+    required: true
+  verify_workers:
+    description: Whether to verify async workers and outbox pending health
+    required: false
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - name: Verify container status
+      shell: bash
+      env:
+        DEPLOY_HOST: ${{ inputs.deploy_host }}
+        DEPLOY_USER: ${{ inputs.deploy_user }}
+        DEPLOY_DIR: ${{ inputs.deploy_dir }}
+        SSH_OPTS: ${{ inputs.ssh_opts }}
+      run: |
+        timeout 45s ssh $SSH_OPTS \
+          "$DEPLOY_USER@$DEPLOY_HOST" \
+          "cd '$DEPLOY_DIR' && \
+           timeout 20s docker compose \
+           --env-file .env.prod \
+           -f compose.prod.yaml ps"
+
+    - name: Verify deployed backend and frontend images
+      shell: bash
+      env:
+        DEPLOY_HOST: ${{ inputs.deploy_host }}
+        DEPLOY_USER: ${{ inputs.deploy_user }}
+        DEPLOY_DIR: ${{ inputs.deploy_dir }}
+        SSH_OPTS: ${{ inputs.ssh_opts }}
+        IMAGE_TAG: ${{ inputs.image_tag }}
+      run: |
+        timeout 45s ssh $SSH_OPTS \
+          "$DEPLOY_USER@$DEPLOY_HOST" \
+          "cd '$DEPLOY_DIR' && \
+           for pair in 'api:ghcr.io/esiokao/backend-lab' 'frontend:ghcr.io/esiokao/backend-lab-frontend'; do \
+             SVC=\"\${pair%%:*}\"; \
+             REPO=\"\${pair#*:}\"; \
+             EXPECTED_IMAGE=\"\${REPO}:$IMAGE_TAG\"; \
+             CONTAINER_ID=\$(docker compose --env-file .env.prod -f compose.prod.yaml ps -q \"\$SVC\"); \
+             test -n \"\$CONTAINER_ID\" || { echo \"Missing container: \$SVC\"; exit 1; }; \
+             ACTUAL_IMAGE=\$(docker inspect \"\$CONTAINER_ID\" --format='{{.Config.Image}}'); \
+             echo \"[\$SVC] Expected: \$EXPECTED_IMAGE\"; \
+             echo \"[\$SVC] Actual:   \$ACTUAL_IMAGE\"; \
+             test \"\$ACTUAL_IMAGE\" = \"\$EXPECTED_IMAGE\" || exit 1; \
+           done"
+
+    - name: Verify async workers and outbox health
+      if: inputs.verify_workers == 'true'
+      shell: bash
+      env:
+        DEPLOY_HOST: ${{ inputs.deploy_host }}
+        DEPLOY_USER: ${{ inputs.deploy_user }}
+        DEPLOY_DIR: ${{ inputs.deploy_dir }}
+        SSH_OPTS: ${{ inputs.ssh_opts }}
+      run: |
+        timeout 45s ssh $SSH_OPTS \
+          "$DEPLOY_USER@$DEPLOY_HOST" \
+          "cd '$DEPLOY_DIR' && \
+           for svc in dispatcher notifications-worker fulfillment-worker order-expiry-worker; do \
+             CID=\$(docker compose --env-file .env.prod -f compose.prod.yaml ps -q \"\$svc\"); \
+             test -n \"\$CID\" || { echo \"Missing container: \$svc\"; exit 1; }; \
+             STATE=\$(docker inspect \"\$CID\" --format='{{.State.Status}}'); \
+             echo \"\$svc -> \$STATE\"; \
+             test \"\$STATE\" = 'running' || exit 1; \
+           done && \
+           STUCK=\$(docker compose --env-file .env.prod -f compose.prod.yaml exec -T postgres \
+             psql -U admin -d backend_lab -tAc \"SELECT count(*) FROM notification_outbox WHERE status = 'pending' AND created_at < NOW() - INTERVAL '5 minutes';\") && \
+           echo \"Stuck outbox pending (>5m): \$STUCK\" && \
+           test \"\$STUCK\" = '0'"
