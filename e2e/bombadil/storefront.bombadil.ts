@@ -63,9 +63,14 @@ export const documentHasNonEmptyTitle = always(
   () => pageTitle.current.trim().length > 0
 )
 
-// Contract (frontend/src/App.vue): Vue root #app must stay mounted with
-// visible content across arbitrary clicks, inputs, and browser navigation.
-export const appRootStaysMounted = always(() => appRootTextLength.current > 0)
+// Contract (frontend/index.html + App.vue): <div id="app"> starts empty during
+// SPA boot/reload, so Vue must mount visible content within 5s (catches real
+// white-screen crashes without false-failing on the initial hydration frame).
+export const appRootEventuallyMounts = always(
+  now(() => appRootTextLength.current === 0).implies(
+    eventually(() => appRootTextLength.current > 0).within(5, 'seconds')
+  )
+)
 
 // Contract (StorefrontView.vue / CartView.vue): price formatting and labels
 // must never leak "$NaN" or "[object Object]" into visible UI text.
