@@ -47,7 +47,7 @@
 | 壓測（k6 / Locust） | ✓ `perf/load.js`、`perf/spike.js`、`perf/locustfile.py` | 接入 staging post-deploy k6 smoke 門禁 | 高 |
 | 部署後驗證 & 回滾 | ✓ Staging & AWS 共用 composite actions（immutable image + 4 workers + outbox 滯留 + smoke + 自動回滾） | 定期健康巡檢排程 | 中 |
 | **Authoring-time Agentic E2E** | ✓ `e2e-feature` 六階段閉環 + `draft/` 隔離 + `lint-spec` + `qa-guard` + 獨立 `e2e-review` + `docs/qa-kb.md` | — | — |
-| **Runtime Agentic E2E** | ✓ `@e2e-dev/web` 3 條語意旅程 + `retries: 0` + `secrets` 遮蔽 + 預算上限 + `agentic-e2e-nightly.yml`（`strict-cache` / `live` / `explore`；已於 `main` 實機驗證 3/3 全綠） | 視需求補 `record` 模式更新 replay cache | 低 |
+| **Runtime Agentic E2E** | ✓ `@e2e-dev/web` 確定性 `auth.setup.e2e.ts` + 3 條語意旅程 + `retries: 0` + `secrets` 遮蔽 + `maxInputTokens: 20_000` + `summarize-usage.mjs` 成本表；週一至六 `strict-cache`（0 token 重播）、週日 `record` 刷新快取 + 無腳本 `e2e explore --session shopper` | 視需求擴充 `--changed-since origin/main` 探索 | 中 |
 | **UI Property Fuzzing (Bombadil)** | ✓ `@antithesishq/bombadil` 0-token 自主探索（`e2e/bombadil/storefront.bombadil.ts`：預設健康檢查 + 6 條領域 UI 不變量 + Nightly `--swarm` 排程） | 擴充登入後會員/購物車狀態機不變量 | 中 |
 | Chaos（停容器等真實故障） | ✗ | 需 serial 隔離，勿進平行 suite | 低 |
 | 覆蓋率 | pytest in-process coverage（CI Summary） | vitest `--coverage` 未開 | 低 |

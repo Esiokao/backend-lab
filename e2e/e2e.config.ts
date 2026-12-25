@@ -25,6 +25,8 @@ export default {
   retries: 0,
   trace: 'retain-on-failure',
   video: 'retain-on-failure',
+  // CI 預設為 read-only；僅在 record 模式顯式傳入 E2E_CACHE_MODE=read-write 才寫入 .e2e/cache/。
+  cache: process.env.E2E_CACHE_MODE === 'read-write' ? 'read-write' : undefined,
   // 測試密碼由 host 端注入並自動遮蔽，不寫死在測試檔、不送進 LLM context。
   secrets: {
     shopperPassword: () => process.env.E2E_SHOPPER_PASSWORD ?? PASSWORD
@@ -35,7 +37,7 @@ export default {
       // 單步預算上限：把每次 agent.act 的模型呼叫與動作數鎖在可控成本區間內。
       maxSteps: 15,
       maxModelCalls: 15,
-      maxInputTokens: 32_000,
+      maxInputTokens: 20_000,
       context: [
         'This is Backend Lab, a full-stack e-commerce storefront.',
         'Guests can browse products on "/" and sign up or sign in at "/login" (toggle between Sign in and Sign up tabs).',

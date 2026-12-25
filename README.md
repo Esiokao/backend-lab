@@ -36,11 +36,11 @@ Post-Deploy CD (Staging auto on main · AWS Prod manual approval)
  ├─ Deployment smoke tests (6 tests, lightweight `smoke` dep group) + end-to-end notification probe
  └─ Automatic rollback to previous image tag on any verification failure
 
-Nightly & On-Demand Exploration (off-peak · never blocks PR)
- ├─ Bombadil PBT   0-token autonomous UI fuzzing (--swarm, 45s cap / 15s per run) checking JS/HTTP health + 6 domain UI invariants
- ├─ strict-cache   Replays cached agent actions (0 LLM calls; fails with REPLAY_STALE on UI drift)
- ├─ live           Runs @e2e-dev/web semantic journeys (--no-cache, maxSteps/maxModelCalls/maxDuration caps)
- └─ explore        Goal-driven exploratory bug bash (`e2e explore`) with screenshots & structured findings
+Nightly & Weekly Exploration (off-peak · never blocks PR)
+ ├─ Bombadil PBT   Daily 0-token autonomous UI fuzzing (--swarm, 45s cap / 15s per run) checking JS/HTTP health + 6 domain UI invariants
+ ├─ strict-cache   Mon–Sat replay of cached `--tag replay` journeys (0 LLM calls; skips cleanly if uncached, fails REPLAY_STALE on drift)
+ ├─ record         Weekly (Sun) Hybrid run (deterministic shopper setup + `E2E_CACHE_MODE=read-write`) refreshing replay cache + cost table
+ └─ explore        Weekly (Sun) scriptless bug bash (`e2e explore --session shopper --max-steps 5`) with screenshots & findings
 ```
 
 ### Dual-Track Agentic E2E Design
@@ -48,7 +48,7 @@ Nightly & On-Demand Exploration (off-peak · never blocks PR)
 | Track | Role | Where It Runs | Guardrails |
 |---|---|---|---|
 | **Track 1 — Authoring-time Agentic** | AI plans, generates, heals, and independently reviews **deterministic Playwright specs** (`e2e-feature` 6-stage loop: Matrix → Planner → Gate 1 → `draft/` → 3/3 + Healer → `docs/qa-kb.md` → Independent `e2e-review` Gate 2 → promotion) | Local authoring + PR Gate (`0 token` at runtime) | `lint-spec.mjs` + ESLint + `tsc` + `qa-guard.mjs` (blocks destructive cmds, `.env` reads, raw external writes) |
-| **Track 2 — Runtime Agentic** | LLM-driven semantic flows (`agent.act`), DOM-resilient structured checks (`agent.extract` + Zod, `agent.assert`), and exploratory QA (`e2e explore`) | Nightly schedule / manual `workflow_dispatch` | `retries: 0`, `secrets` host-side redaction, `unique()` replay-cache keys, `maxSteps: 15`, `maxModelCalls: 15`, `maxDuration: 5m` |
+| **Track 2 — Runtime Agentic** | LLM-driven semantic flows (`agent.act`), DOM-resilient structured checks (`agent.extract` + Zod, `agent.assert`), and exploratory QA (`e2e explore`) | Daily `strict-cache` (0 token) + Weekly `record` & `explore` / manual `workflow_dispatch` | `retries: 0`, deterministic `auth.setup.e2e.ts`, `secrets` redaction, `maxSteps: 10–15`, `maxModelCalls: 10–15`, `maxInputTokens: 20_000`, `maxDuration: 5m`, `summarize-usage.mjs` cost table |
 
 ### Real Defects Caught by This Suite
 
@@ -90,10 +90,12 @@ cd frontend && pnpm exec vue-tsc -b && pnpm test
 cd e2e && pnpm i --frozen-lockfile && pnpm run check:spec && pnpm test
 
 # Runtime Agentic E2E (requires full stack + GEMINI_API_KEY in e2e/.env.e2e or env)
-cd e2e && pnpm run list:agentic             # list agentic journeys
-cd e2e && pnpm run test:agentic:strict      # replay cache only (0 LLM calls)
+cd e2e && pnpm run list:agentic             # list agentic journeys & auth setup
+cd e2e && pnpm run test:agentic:record      # record replay cache (read-write)
+cd e2e && pnpm run test:agentic:strict      # replay --tag replay cache only (0 LLM calls)
 cd e2e && pnpm run test:agentic:live        # live LLM run (--no-cache)
-cd e2e && pnpm run explore:agentic          # exploratory bug bash
+cd e2e && pnpm run explore:agentic          # scriptless exploratory bug bash (--session shopper, 5 steps)
+node e2e/scripts/summarize-usage.mjs e2e/.e2e/report.json  # token & cost breakdown table
 
 # Zero-token UI Property-Based Fuzzing (Linux/macOS; requires full stack)
 cd e2e && pnpm run test:bombadil:smoke      # 15s single setup check

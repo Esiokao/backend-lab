@@ -16,7 +16,8 @@ test.describe(
   () => {
     test('extracts searched product pricing without brittle selectors', async ({
       app,
-      agent
+      agent,
+      screen
     }) => {
       await app.open('/')
 
@@ -25,6 +26,9 @@ test.describe(
         maxModelCalls: 6,
         params: { productName: 'E2E Widget A' }
       })
+
+      // 等待搜尋結果出現，同時確認上一步 agent.act 可進入 replay cache。
+      await screen.getByText('E2E Widget A').waitFor()
 
       const extracted = await agent.extract(
         'Extract the matching product card for "E2E Widget A": its visible productName, priceText, and whether it appears inStock.',
