@@ -1,31 +1,36 @@
 name: Nightly Exploration (Agentic E2E & Bombadil)
 
 # 非同步離峰探索工作流程（與 PR Gate 的確定性 Playwright 明確分軌，不擋 PR）：
-# - Job 1 — bombadil-ui-fuzz（0 token、純演算法 UI Property-Based Fuzzing）：
+# - Job 1 — bombadil-ui-fuzz（0 token、每日跑，純演算法 UI Property-Based Fuzzing）：
 #   使用 @antithesishq/bombadil 自主隨機點擊/輸入/導航，每步驗證 JS/HTTP 健康與
 #   領域 UI 不變量（e2e/bombadil/storefront.bombadil.ts），完全不消耗 LLM 額度。
-# - Job 2 — agentic-e2e（受預算約束的 Runtime LLM Agentic E2E）：
-#   使用 @e2e-dev/web + Gemini 驗證多步驟語意旅程與探索式 Bug Bash：
-#   1. strict-cache：優先重播快取（0 LLM call），UI 漂移才報 REPLAY_STALE。
-#   2. live：無視快取（--no-cache）實打模型，驗證語意可完成性。
-#   3. explore：目標導向探索式測試（e2e explore），輸出結構化 findings 與截圖。
+# - Job 2 — agentic-e2e（分層成本控制）：
+#   1. strict-cache（週一至週六）：還原快取並以 --tag replay --strict-cache 重播（0 LLM call），UI 漂移才報 REPLAY_STALE。
+#   2. record（週日 / mode=all）：以 Hybrid auth setup + E2E_CACHE_MODE=read-write 重新錄製並儲存快取。
+#   3. live（手動）：無視快取（--no-cache）實打模型，驗證語意可完成性且不覆寫快取。
+# - Job 3 — agentic-explore（週日 / mode=explore）：
+#   真正的無腳本探索式測試（e2e explore --session shopper --max-steps 5 --trace on），
+#   把 token 預算集中在發現未知 UX/功能缺陷。
 
 on:
   schedule:
-    # 每日 UTC 19:00（台北時間 03:00）於離峰同時執行 0-token Bombadil 與語意回歸。
-    - cron: "0 19 * * *"
+    # 週一至週六 UTC 19:00（台北時間 03:00）：0-token Bombadil + 0-token strict-cache 重播。
+    - cron: "0 19 * * 1-6"
+    # 週日 UTC 19:00（台北時間 03:00）：0-token Bombadil + Hybrid record + 無腳本 e2e explore。
+    - cron: "0 19 * * 0"
   workflow_dispatch:
     inputs:
       mode:
-        description: "執行模式：all（Bombadil + Agentic live）/ bombadil（0-token UI fuzz）/ live / strict-cache / explore"
+        description: "執行模式：all（Bombadil + record）/ bombadil / strict-cache / record / live / explore"
         required: true
         default: "all"
         type: choice
         options:
           - all
           - bombadil
-          - live
           - strict-cache
+          - record
+          - live
           - explore
       bombadil_duration:
         description: "Bombadil fuzzing 總時長上限（預設 45s / 每輪 15s，約 3 輪）"
@@ -38,7 +43,7 @@ on:
         default: ""
         type: string
       explore_goal:
-        description: "explore 模式探索目標（僅 mode=explore 生效）"
+        description: "explore 模式探索目標（僅 mode=explore 或週日排程生效）"
         required: false
         default: "Explore storefront browsing, cart, and checkout like a first-time shopper and report broken states or misleading UI."
         type: string
@@ -210,16 +215,15 @@ jobs:
         run: docker compose down
 
   agentic-e2e:
-    name: Agentic E2E (Bounded LLM)
-    if: github.event_name == 'schedule' || github.event.inputs.mode != 'bombadil'
+    name: Agentic E2E (Replay & Record)
+    if: github.event_name == 'schedule' || (github.event.inputs.mode != 'bombadil' && github.event.inputs.mode != 'explore')
     runs-on: ubuntu-latest
     # 整體硬性逾時（雙重護欄：config maxDuration=5m + job timeout=15m）
     timeout-minutes: 15
 
     env:
-      MODE: ${{ (github.event_name == 'schedule' || github.event.inputs.mode == 'all') && 'live' || github.event.inputs.mode }}
+      MODE: ${{ github.event_name == 'schedule' && (github.event.schedule == '0 19 * * 0' && 'record' || 'strict-cache') || (github.event.inputs.mode == 'all' && 'record' || github.event.inputs.mode) }}
       TARGET_URL: ${{ github.event.inputs.target_url || '' }}
-      EXPLORE_GOAL: ${{ github.event.inputs.explore_goal || 'Explore storefront browsing, cart, and checkout like a first-time shopper and report broken states or misleading UI.' }}
       DATABASE_URL: postgresql+psycopg://test_user:testuserpass@localhost:5432/backend_lab_test
       MIGRATION_DATABASE_URL: postgresql+psycopg://admin:adminpass@localhost:5432/backend_lab_test
       API_DB_USER: test_user
@@ -256,6 +260,221 @@ jobs:
             echo "can_run=false" >> "$GITHUB_OUTPUT"
             {
               echo "## Agentic E2E ($MODE)"
+              echo ""
+              echo "Skipped: \`GEMINI_API_KEY\` secret is not configured in repository settings."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "can_run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # strict-cache 模式使用 actions/cache/restore 還原最新錄製快取；
+      # GitHub Actions cache key 不可變，因此以 run_id 作後綴並用 restore-keys 取最新。
+      - name: Restore agentic replay cache
+        if: steps.key_check.outputs.can_run == 'true' && env.MODE == 'strict-cache'
+        uses: actions/cache/restore@v4
+        with:
+          path: e2e/.e2e/cache
+          key: agentic-e2e-cache-${{ hashFiles('e2e/tests/e2e/**', 'e2e/e2e.config.ts') }}-${{ github.run_id }}
+          restore-keys: |
+            agentic-e2e-cache-${{ hashFiles('e2e/tests/e2e/**', 'e2e/e2e.config.ts') }}-
+
+      # 確保 strict-cache 絕不在快取為空時退回 live LLM 呼叫（真正保證 0 token）。
+      - name: Verify replay cache availability
+        id: cache_check
+        if: steps.key_check.outputs.can_run == 'true'
+        run: |
+          if [ "$MODE" = "strict-cache" ]; then
+            if [ ! -d e2e/.e2e/cache ] || [ -z "$(find e2e/.e2e/cache -type f -print -quit 2>/dev/null)" ]; then
+              echo "can_run_tests=false" >> "$GITHUB_OUTPUT"
+              {
+                echo "## Agentic E2E (strict-cache)"
+                echo ""
+                echo "Skipped: No replay cache available yet — run \`record\` mode first."
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          fi
+          echo "can_run_tests=true" >> "$GITHUB_OUTPUT"
+
+      - name: Restore TLS private key
+        if: steps.cache_check.outputs.can_run_tests == 'true' && env.TARGET_URL == ''
+        env:
+          TLS_PRIVATE_KEY: ${{ secrets.TLS_PRIVATE_KEY }}
+        run: |
+          printf '%s\n' "$TLS_PRIVATE_KEY" > certs/server.key
+          chmod 600 certs/server.key
+
+      - name: Setup uv
+        if: steps.cache_check.outputs.can_run_tests == 'true' && env.TARGET_URL == ''
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Start local backend stack
+        if: steps.cache_check.outputs.can_run_tests == 'true' && env.TARGET_URL == ''
+        run: |
+          docker compose up -d postgres redis
+          sh scripts/wait_for.sh 60 2 \
+            "docker compose logs --no-color postgres redis" \
+            'docker compose exec -T postgres pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+            'docker compose exec -T redis redis-cli ping | grep -q PONG'
+          uv run python scripts/setup_test_db.py
+          uv run alembic upgrade head
+          docker compose exec -T postgres psql -U admin -d "$TEST_DATABASE_NAME" -f - < e2e/seed.sql
+          docker compose up -d dispatcher notifications-worker api
+          sh scripts/wait_for.sh 30 2 "docker compose logs --no-color api" 'curl --silent --output /dev/null --max-time 3 http://localhost:8000/health'
+
+      - name: Setup pnpm
+        if: steps.cache_check.outputs.can_run_tests == 'true'
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node
+        if: steps.cache_check.outputs.can_run_tests == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: |
+            frontend/pnpm-lock.yaml
+            e2e/pnpm-lock.yaml
+
+      - name: Start local Vite frontend
+        if: steps.cache_check.outputs.can_run_tests == 'true' && env.TARGET_URL == ''
+        working-directory: frontend
+        run: |
+          pnpm install --frozen-lockfile
+          nohup pnpm run dev -- --port 5173 > /tmp/vite.log 2>&1 &
+          sh ../scripts/wait_for.sh 30 2 "cat /tmp/vite.log" 'curl --silent --output /dev/null --max-time 3 http://localhost:5173/'
+
+      - name: Install e2e dependencies and Chromium
+        if: steps.cache_check.outputs.can_run_tests == 'true'
+        working-directory: e2e
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec e2e-web install chromium --with-deps
+
+      - name: Run static checks on agentic specs
+        if: steps.cache_check.outputs.can_run_tests == 'true'
+        working-directory: e2e
+        run: |
+          pnpm exec tsc --noEmit
+          pnpm run check:spec
+          pnpm run list:agentic
+
+      - name: Run agentic E2E suite
+        if: steps.cache_check.outputs.can_run_tests == 'true'
+        working-directory: e2e
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          E2E_BASE_URL: ${{ env.TARGET_URL || 'http://localhost:5173' }}
+          E2E_MODEL: ${{ vars.E2E_MODEL || 'gemini-helium' }}
+        run: |
+          case "$MODE" in
+            strict-cache)
+              pnpm run test:agentic:strict
+              ;;
+            record)
+              rm -rf .e2e/cache
+              E2E_CACHE_MODE=read-write pnpm run test:agentic:record
+              ;;
+            live)
+              pnpm run test:agentic:live
+              ;;
+            *)
+              echo "Unsupported MODE: $MODE" >&2
+              exit 2
+              ;;
+          esac
+
+      # 僅在 record 模式全部通過時儲存全新快取，避免寫入半殘或失敗的錄製。
+      - name: Save agentic replay cache
+        if: success() && steps.cache_check.outputs.can_run_tests == 'true' && env.MODE == 'record'
+        uses: actions/cache/save@v4
+        with:
+          path: e2e/.e2e/cache
+          key: agentic-e2e-cache-${{ hashFiles('e2e/tests/e2e/**', 'e2e/e2e.config.ts') }}-${{ github.run_id }}
+
+      - name: Append agentic summary
+        if: always() && steps.cache_check.outputs.can_run_tests == 'true'
+        continue-on-error: true
+        working-directory: e2e
+        run: |
+          {
+            echo "## Agentic E2E ($MODE)"
+            echo ""
+            if [ -f .e2e/summary.md ]; then
+              cat .e2e/summary.md
+              echo ""
+            fi
+            if [ -f .e2e/report.json ]; then
+              node scripts/summarize-usage.mjs .e2e/report.json
+            elif [ ! -f .e2e/summary.md ]; then
+              echo "No summary generated (check workflow logs)."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload agentic E2E artifacts
+        if: always() && steps.cache_check.outputs.can_run_tests == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: agentic-e2e-${{ env.MODE }}
+          path: |
+            e2e/.e2e/report.json
+            e2e/.e2e/summary.md
+            e2e/.e2e/junit.xml
+            e2e/.e2e/results
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Stop Docker Compose
+        if: always() && steps.cache_check.outputs.can_run_tests == 'true' && env.TARGET_URL == ''
+        run: docker compose down
+
+  agentic-explore:
+    name: Agentic Explore (Scriptless Bug Bash)
+    if: (github.event_name == 'schedule' && github.event.schedule == '0 19 * * 0') || github.event.inputs.mode == 'explore'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      TARGET_URL: ${{ github.event.inputs.target_url || '' }}
+      EXPLORE_GOAL: ${{ github.event.inputs.explore_goal || 'Explore storefront browsing, cart, and checkout like a first-time shopper and report broken states or misleading UI.' }}
+      DATABASE_URL: postgresql+psycopg://test_user:testuserpass@localhost:5432/backend_lab_test
+      MIGRATION_DATABASE_URL: postgresql+psycopg://admin:adminpass@localhost:5432/backend_lab_test
+      API_DB_USER: test_user
+      API_DB_PASSWORD: testuserpass
+      API_DB_NAME: backend_lab_test
+      TEST_DATABASE_URL: postgresql+psycopg://test_user:testuserpass@localhost:5432/backend_lab_test
+      ADMIN_DATABASE_URL: postgresql://admin:adminpass@localhost:5432/backend_lab
+      TEST_ADMIN_DATABASE_URL: postgresql://admin:adminpass@localhost:5432/backend_lab_test
+      TEST_DATABASE_NAME: backend_lab_test
+      TEST_DATABASE_USER: test_user
+      TEST_DATABASE_PASSWORD: testuserpass
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: adminpass
+      POSTGRES_DB: backend_lab
+      REDIS_HOST: localhost
+      REDIS_PORT: 6379
+      JWT_SECRET: ${{ secrets.JWT_SECRET }}
+      DEFAULT_RATE_LIMIT: 50
+      DEFAULT_RATE_LIMIT_WINDOW: 60
+      DEFAULT_MAX_REQUEST_SIZE: 1048576
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check model API key availability
+        id: key_check
+        env:
+          HAS_KEY: ${{ secrets.GEMINI_API_KEY != '' }}
+        run: |
+          if [ "$HAS_KEY" != "true" ]; then
+            echo "can_run=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "## Agentic Explore (Scriptless Bug Bash)"
               echo ""
               echo "Skipped: \`GEMINI_API_KEY\` secret is not configured in repository settings."
             } >> "$GITHUB_STEP_SUMMARY"
@@ -322,26 +541,7 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm exec e2e-web install chromium --with-deps
 
-      # 跨 run 共用 replay cache：strict-cache 模式可達成 0 LLM call 重播，
-      # live 模式則在成功後刷新最新語意快取。
-      - name: Restore agentic replay cache
-        if: steps.key_check.outputs.can_run == 'true' && env.MODE != 'explore'
-        uses: actions/cache@v4
-        with:
-          path: e2e/.e2e/cache
-          key: agentic-e2e-cache-${{ hashFiles('e2e/tests/e2e/**', 'e2e/e2e.config.ts') }}
-          restore-keys: |
-            agentic-e2e-cache-
-
-      - name: Run static checks on agentic specs
-        if: steps.key_check.outputs.can_run == 'true'
-        working-directory: e2e
-        run: |
-          pnpm exec tsc --noEmit
-          pnpm run check:spec
-          pnpm run list:agentic
-
-      - name: Run agentic E2E suite
+      - name: Run scriptless exploratory QA
         if: steps.key_check.outputs.can_run == 'true'
         working-directory: e2e
         env:
@@ -349,59 +549,34 @@ jobs:
           E2E_BASE_URL: ${{ env.TARGET_URL || 'http://localhost:5173' }}
           E2E_MODEL: ${{ vars.E2E_MODEL || 'gemini-helium' }}
         run: |
-          case "$MODE" in
-            strict-cache)
-              pnpm run test:agentic:strict
-              ;;
-            live)
-              pnpm run test:agentic:live
-              ;;
-            explore)
-              pnpm exec e2e explore "$EXPLORE_GOAL" --max-steps 6 --trace on
-              ;;
-            *)
-              echo "Unsupported MODE: $MODE" >&2
-              exit 2
-              ;;
-          esac
+          pnpm exec e2e explore "$EXPLORE_GOAL" --session shopper --max-steps 5 --trace on
 
-      - name: Append agentic summary
+      - name: Append explore summary
         if: always() && steps.key_check.outputs.can_run == 'true'
         continue-on-error: true
         working-directory: e2e
         run: |
           {
-            echo "## Agentic E2E ($MODE)"
+            echo "## Agentic Explore (Scriptless Bug Bash)"
             echo ""
-            if [ -f .e2e/summary.md ]; then
-              cat .e2e/summary.md
-            elif [ -f .e2e/report.json ]; then
-              node -e '
-                const r = JSON.parse(require("fs").readFileSync(".e2e/report.json", "utf8"));
-                const findings = r?.run?.explore?.findings ?? [];
-                console.log(`Explore findings: ${findings.length}`);
-                for (const f of findings) {
-                  console.log(`- [${f.kind ?? "finding"} / sev ${f.severity ?? "?"}] ${f.title ?? "untitled"}`);
-                }
-              '
+            if [ -f .e2e/report.json ]; then
+              node scripts/summarize-usage.mjs .e2e/report.json
             else
-              echo "No summary generated (check workflow logs)."
+              echo "No report generated (check workflow logs)."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload agentic E2E artifacts
+      - name: Upload explore artifacts
         if: always() && steps.key_check.outputs.can_run == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: agentic-e2e-${{ env.MODE }}
+          name: agentic-explore
           path: |
             e2e/.e2e/report.json
-            e2e/.e2e/summary.md
-            e2e/.e2e/junit.xml
             e2e/.e2e/results
           retention-days: 14
           if-no-files-found: ignore
 
       - name: Stop Docker Compose
-        if: always() && env.TARGET_URL == ''
+        if: always() && steps.key_check.outputs.can_run == 'true' && env.TARGET_URL == ''
         run: docker compose down

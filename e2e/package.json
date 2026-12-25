@@ -5,10 +5,11 @@
   "scripts": {
     "test": "playwright test",
     "test:agentic": "e2e run",
-    "test:agentic:strict": "e2e run --strict-cache --reporter list,junit,markdown",
+    "test:agentic:strict": "e2e run --tag replay --strict-cache --reporter list,junit,markdown",
+    "test:agentic:record": "e2e run --reporter list,junit,markdown",
     "test:agentic:live": "e2e run --no-cache --reporter list,junit,markdown",
     "list:agentic": "e2e list",
-    "explore:agentic": "e2e explore --max-steps 6 --trace on",
+    "explore:agentic": "e2e explore --session shopper --max-steps 5 --trace on",
     "test:bombadil": "node -e \"import('node:fs').then(fs=>fs.mkdirSync('.bombadil',{recursive:true}))\" && bombadil browser fuzz --headless --no-sandbox --swarm --time-limit-fuzz 45s --time-limit-run 15s --exit-on-violation --output-path .bombadil/fuzz.bin --output-path-overwrite http://localhost:5173 bombadil/storefront.bombadil.ts",
     "test:bombadil:smoke": "node -e \"import('node:fs').then(fs=>fs.mkdirSync('.bombadil',{recursive:true}))\" && bombadil browser test --headless --no-sandbox --time-limit 15s --exit-on-violation --output-path .bombadil/smoke.bin --output-path-overwrite http://localhost:5173 bombadil/storefront.bombadil.ts",
     "lint": "eslint .",

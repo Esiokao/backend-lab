@@ -6,6 +6,7 @@ export default tseslint.config(
   // Playwright discipline: these rules codify the repo's flaky-test policy.
   {
     files: ['tests/**/*.ts', 'draft/**/*.ts'],
+    ignores: ['tests/e2e/**/*.setup.e2e.ts'],
     plugins: { playwright },
     rules: {
       'playwright/no-wait-for-timeout': 'error',
